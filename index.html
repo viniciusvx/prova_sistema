@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Quiz Kaizen · teste em vários aparelhos</title>
+
+<style>
+:root{--l:#F26522;--v:#D7261E;--k:#0B0B0C;--p2:#1C1C1F;--p3:#2A2A2E;--t2:#B4B4BB}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--k);color:#fff;font:16px/1.5 "Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+iframe.cheio{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+#escolha{height:100%;overflow:auto;padding:24px 18px;display:flex;flex-direction:column;align-items:center;gap:14px}
+#escolha h1{font-size:30px;line-height:1.1;margin:10px 0 0;font-weight:900;text-align:center}#escolha h1 span{color:var(--l)}
+#escolha p{color:var(--t2);margin:0;text-align:center;max-width:560px}
+.cartoes{display:grid;gap:12px;width:100%;max-width:560px;margin-top:6px}
+.cartoes a{display:flex;gap:14px;align-items:center;padding:18px;border-radius:18px;background:var(--p2);border:2px solid var(--p3);color:#fff;text-decoration:none}
+.cartoes a:hover,.cartoes a:focus-visible{border-color:var(--l);outline:none}
+.cartoes .i{font-size:36px}.cartoes b{display:block;font-size:19px}.cartoes span{color:var(--t2);font-size:14px}
+.nota{font-size:13px!important;max-width:560px}
+#aviso{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:#E21B3C;color:#fff;font-weight:800;padding:10px 16px;border-radius:12px;z-index:20;text-align:center;max-width:92vw;font-size:14px}
+#sim{position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:15;display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.7);padding:5px 8px;border-radius:10px;font-size:12px;color:var(--t2);opacity:.35;transition:opacity .2s}
+#sim:hover,#sim:focus-within{opacity:1}
+#sim button{font:inherit;font-weight:800;border:0;border-radius:7px;padding:4px 8px;background:var(--p3);color:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<section id="escolha" hidden>
+  <h1>Quiz <span>Kaizen</span> · teste em vários aparelhos</h1>
+  <p>Cada aparelho abre um link. Abra o telão primeiro (no notebook/projetor). Depois o controle no celular da apresentadora e o “Jogar” nos celulares dos participantes.</p>
+  <div class="cartoes">
+    <a href="/telao" data-v="telao"><span class="i">📺</span><div><b>Telão</b><span>Abra no notebook ou no computador do projetor. Já mostra os QR Codes.</span></div></a>
+    <a href="/controle" data-v="controle"><span class="i">🎮</span><div><b>Controle</b><span>Celular da apresentadora: começar, avançar e ver a resposta certa.</span></div></a>
+    <a href="/jogar" data-v="jogar"><span class="i">📱</span><div><b>Jogar</b><span>Celular do participante: dados, bonequinho e respostas.</span></div></a>
+  </div>
+  <p class="nota">Versão online (precisa de internet). No evento sem internet, use a versão do zip no notebook.</p>
+</section>
+<div id="aviso" hidden></div>
+<div id="sim" hidden>🤖 <span id="nSim">0</span> simulados <button type="button" data-q="10">+10</button><button type="button" data-q="115">Lotar</button></div>
+
+<script src="/app/avatar.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+  const ID = 'lhg-quiz-kaizen-telao-2026';
+  const $ = (id) => document.getElementById(id);
+  const vista = location.pathname.replace(/^\/|\/$|\.html$/g, '');
+  const VISTAS = { telao: '/app/telao.html', controle: '/app/controle.html', jogar: '/app/celular.html' };
+  const aviso = (t) => { $('aviso').textContent = t; $('aviso').hidden = !t; };
+  const parseBlocos = (txt, cb) => { for (const b of txt.split('\n\n')) { const ev = (b.match(/^event: (.*)$/m) || [])[1], d = (b.match(/^data: (.*)$/m) || [])[1]; if (ev) cb(ev, d); } };
+  const abrir = (arq) => { const f = document.createElement('iframe'); f.className = 'cheio'; f.title = arq; f.src = arq; document.body.appendChild(f); };
+  const ICE = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
+  const PS = new URLSearchParams(location.search).get('ps'); // só para testes locais
+  if (PS) Object.assign(ICE, { host: PS.split(':')[0], port: +PS.split(':')[1], path: '/', secure: false });
+
+  if (!VISTAS[vista]) { $('escolha').hidden = false; }
+
+  /* ================= TELÃO: roda o jogo e atende os celulares ================= */
+  else if (vista === 'telao') {
+    const s = document.createElement('script'); s.src = '/app/sim.js';
+    s.onload = () => {
+      const Demo = window.Demo; Demo.auto = false;
+      window.__urlJogo = location.origin + '/jogar';
+      window.__ctlUrl = () => location.origin + '/controle';
+      $('sim').hidden = false;
+      Demo.onBots = (n) => { $('nSim').textContent = n; };
+      document.querySelectorAll('#sim button').forEach(b => b.onclick = () => Demo.bots(+b.dataset.q === 115 ? 115 - Demo.nBots() : +b.dataset.q));
+      abrir(VISTAS.telao);
+      const fr = document.querySelector('iframe.cheio');
+      fr.addEventListener('load', () => { try { const d = fr.contentDocument, ps = d.querySelectorAll('.entrar .passo');
+        if (ps[0]) ps[0].innerHTML = '1. Use a <b>internet do celular</b> ou o Wi-Fi';
+        const w = d.querySelector('.entrar .wifi'); if (w) w.textContent = 'Versão online: funciona em qualquer rede.'; } catch (e) {} });
+      if (!window.Peer) { aviso('Sem internet: os celulares não vão conectar nesta versão online.'); return; }
+      const enxuga = (c) => {
+        if (c.charAt(0) === ':' || c.startsWith('retry')) return null;
+        let out = '';
+        parseBlocos(c, (ev, d) => { let o = d; try { const j = JSON.parse(d); if (Array.isArray(j.players)) { j.players = []; o = JSON.stringify(j); } } catch (e) {} out += 'event: ' + ev + '\ndata: ' + o + '\n\n'; });
+        return out || null;
+      };
+      function atender(conn) {
+        const subs = new Map(), feitos = new Map();
+        const manda = (m) => { try { if (conn.open) conn.send(m); } catch (e) {} };
+        conn.on('data', (m) => {
+          if (!m || typeof m !== 'object') return;
+          if (m.t === 'req') {
+            const ja = feitos.get(m.rid); if (ja) { if (ja.r) manda(ja.r); return; }
+            const reg = {}; feitos.set(m.rid, reg); if (feitos.size > 300) feitos.delete(feitos.keys().next().value);
+            const req = Demo.mkReq(String(m.method || 'GET'), String(m.url || '/')); let st = 200, b = '';
+            const res = { socket: req.socket, writeHead(c) { st = c; return res; }, write(c) { b += c; return true; },
+              end(c) { if (c) b += c; reg.r = { t: 'res', rid: m.rid, status: st, body: b }; manda(reg.r); } };
+            Demo.handle(req, res);
+            setTimeout(() => { if (m.body) req._emit('data', String(m.body)); req._emit('end'); }, 0);
+          } else if (m.t === 'sub') {
+            if (subs.has(m.sid)) return;
+            const req = Demo.mkReq('GET', String(m.url || '/'));
+            const res = { socket: req.socket, writeHead() { return res; }, write(c) { const x = enxuga(c); if (x) manda({ t: 'ev', sid: m.sid, chunk: x }); return true; }, end(c) { if (c) res.write(c); } };
+            subs.set(m.sid, req); Demo.handle(req, res);
+          } else if (m.t === 'unsub') { const r = subs.get(m.sid); if (r) { r._emit('close'); subs.delete(m.sid); } }
+        });
+        conn.on('close', () => { for (const r of subs.values()) r._emit('close'); subs.clear(); });
+      }
+      let peer;
+      function ligar() {
+        peer = new Peer(ID, ICE);
+        peer.on('open', () => aviso(''));
+        peer.on('connection', atender);
+        peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+        peer.on('error', (e) => {
+          if (e.type === 'unavailable-id') { aviso('Já existe outro telão aberto. Feche a outra aba/aparelho e recarregue esta página.'); setTimeout(() => { try { peer.destroy(); } catch (x) {} ligar(); }, 6000); }
+          else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') { aviso('Conexão instável… tentando de novo.'); setTimeout(() => { try { peer.destroy(); } catch (x) {} ligar(); }, 3000); }
+        });
+      }
+      ligar();
+    };
+    document.head.appendChild(s);
+  }
+
+  /* ================= CONTROLE / JOGAR: conectam no telão ================= */
+  else {
+    let peer = null, conn = null, pronto = false;
+    const pend = new Map(), streams = new Map();
+    const espera = (ms) => new Promise((ok, no) => { const t0 = Date.now(); (function f() { if (pronto) return ok(); if (Date.now() - t0 > ms) return no(); setTimeout(f, 150); })(); });
+    const manda = (m) => { try { conn.send(m); } catch (e) {} };
+    function rfetch(url, o) {
+      o = o || {};
+      const rid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      return new Promise(async (ok, no) => {
+        for (let tent = 0; tent < 4; tent++) {
+          try { await espera(15000); } catch (e) { return no(new TypeError('Failed to fetch')); }
+          const r = await new Promise((res) => { pend.set(rid, res); manda({ t: 'req', rid, method: (o.method || 'GET').toUpperCase(), url: String(url), body: o.body || '' }); setTimeout(() => res(null), 5000); });
+          pend.delete(rid);
+          if (r) return ok({ ok: r.status < 400, status: r.status, json: async () => JSON.parse(r.body), text: async () => r.body });
+        }
+        no(new TypeError('Failed to fetch'));
+      });
+    }
+    class RES {
+      constructor(url) { this.url = url; this.sid = Math.random().toString(36).slice(2, 10); this.L = {}; this.readyState = 0; this.onopen = null; this.onerror = null; this.vivo = false; streams.set(this.sid, this); this._sub(); }
+      async _sub() { try { await espera(120000); } catch (e) { if (this.onerror) this.onerror({}); return; } if (this.readyState === 2) return; this.vivo = false; manda({ t: 'sub', sid: this.sid, url: this.url }); }
+      _chunk(c) { if (this.readyState === 2) return; if (!this.vivo) { this.vivo = true; this.readyState = 1; if (this.onopen) this.onopen({}); } parseBlocos(c, (ev, d) => (this.L[ev] || []).forEach(f => f({ data: d }))); }
+      addEventListener(e, f) { (this.L[e] = this.L[e] || []).push(f); }
+      close() { if (this.readyState === 2) return; this.readyState = 2; streams.delete(this.sid); if (pronto) manda({ t: 'unsub', sid: this.sid }); }
+    }
+    window.Demo = { fetch: rfetch, ES: RES, qr: () => '', csv() {} };
+    let tentativas = 0;
+    function conectar() {
+      if (!window.Peer) { aviso('Sem internet: esta versão online precisa de conexão.'); return; }
+      if (!peer || peer.destroyed) {
+        peer = new Peer(ICE);
+        peer.on('error', (e) => { if (e.type === 'peer-unavailable') aviso('Telão não encontrado. Abra o link do Telão primeiro.'); else aviso('Conexão instável… tentando de novo.'); pronto = false; setTimeout(conectar, 3000); });
+        peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+        peer.on('open', abrirConn);
+      } else if (peer.open) abrirConn();
+    }
+    function abrirConn() {
+      if (conn && conn.open) return;
+      conn = peer.connect(ID, { reliable: true });
+      const meu = conn;
+      const t = setTimeout(() => { if (!pronto && conn === meu) { try { meu.close(); } catch (e) {} if (++tentativas > 1) aviso('Conectando ao telão…'); conectar(); } }, 9000);
+      conn.on('open', () => { clearTimeout(t); pronto = true; tentativas = 0; aviso(''); for (const s of streams.values()) s._sub(); });
+      conn.on('data', (m) => { if (!m) return; if (m.t === 'res' && pend.has(m.rid)) pend.get(m.rid)(m); else if (m.t === 'ev') { const s = streams.get(m.sid); if (s) s._chunk(String(m.chunk || '')); } });
+      conn.on('close', () => { if (conn !== meu) return; pronto = false; aviso('Reconectando ao telão…'); for (const s of streams.values()) { s.vivo = false; if (s.onerror) s.onerror({}); } setTimeout(conectar, 1500); });
+    }
+    conectar();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !pronto) conectar(); });
+    abrir(VISTAS[vista]);
+  }
+}
+</script>
+</body>
+</html>

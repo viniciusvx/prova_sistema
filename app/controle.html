@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>Quiz Kaizen · Controle</title>
+<style>
+:root{--l:#F26522;--v:#D7261E;--k:#0E0E10;--p2:#1C1C1F;--p3:#2A2A2E;--t2:#B4B4BB;--ok:#22A55B;--f:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--k);color:#fff;font-family:var(--f)}
+body{min-height:100dvh;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:#000;border-bottom:4px solid;border-image:linear-gradient(90deg,var(--l),var(--v)) 1}
+.marca{font-weight:900;font-size:16px}.marca b{color:var(--l)}.marca span{color:var(--t2);font-weight:700;font-size:13px;margin-left:6px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(34,165,91,.25)}
+.dot.off{background:#E21B3C;animation:pisca 1s infinite}@keyframes pisca{50%{opacity:.3}}
+main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--p2);border:1px solid var(--p3);border-radius:18px;padding:16px}
+.fase{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--l)}
+.titulo{font-size:24px;font-weight:900;line-height:1.2;margin:4px 0 0}
+.sub{color:var(--t2);font-size:15px;margin:6px 0 0}
+.numeros{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.num{background:var(--p2);border:1px solid var(--p3);border-radius:16px;padding:12px 14px}
+.num b{display:block;font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
+.num span{color:var(--t2);font-size:13px;font-weight:700}
+.barra{height:10px;border-radius:9px;background:var(--p3);overflow:hidden;margin-top:10px}
+.barra i{display:block;height:100%;background:linear-gradient(90deg,var(--l),var(--v));transform-origin:left;transition:transform .3s}
+.certa{display:flex;gap:10px;align-items:center;background:rgba(34,165,91,.15);border:1px solid rgba(74,222,128,.45);border-radius:14px;padding:10px 12px;font-weight:800;margin-top:12px}
+.certa small{display:block;color:#6EE7A0;font-size:12px;letter-spacing:.04em}
+.ops{display:grid;gap:6px;margin-top:12px}
+.ops div{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;font-weight:700;font-size:14px;position:relative;overflow:hidden}
+.ops div i{position:absolute;inset:0;background:rgba(255,255,255,.18);transform-origin:left;transition:transform .6s}
+.ops div span{position:relative;flex:1}.ops div b{position:relative}
+.ops div.ok{outline:3px solid #fff}
+.rodadas{display:grid;gap:8px;margin-top:10px}
+.rodadas button{font:inherit;font-weight:800;font-size:16px;text-align:left;padding:14px;border-radius:14px;border:2px solid var(--p3);background:var(--k);color:#fff}
+.rodadas button[aria-pressed=true]{border-color:var(--l);background:#2B1A10}
+.top3{display:grid;gap:6px;margin-top:10px}
+.top3 div{display:flex;gap:10px;align-items:center;font-weight:800}
+.top3 .av{width:34px;height:38px}
+.top3 em{font-style:normal;color:var(--t2);margin-left:auto;font-variant-numeric:tabular-nums}
+.acoes{position:sticky;bottom:0;padding:12px 16px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--k) 25%);display:grid;gap:10px}
+.btn{font:inherit;font-weight:900;font-size:21px;border:0;border-radius:18px;padding:20px;width:100%;background:var(--l);color:#111;box-shadow:0 6px 0 #A9400F;transition:transform .08s}
+.btn:active{transform:translateY(5px);box-shadow:0 1px 0 #A9400F}
+.btn:disabled{opacity:.45}
+.btn.sec{background:var(--p3);color:#fff;box-shadow:0 5px 0 #000;font-size:17px;padding:15px}
+.btn.perigo{background:#3A1010;color:#FFC9C9;box-shadow:0 5px 0 #000;font-size:17px;padding:15px}
+.linha{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:flex-end;z-index:9}
+.modal.on{display:flex}
+.modal div{background:var(--p2);width:100%;border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:12px}
+.modal p{margin:0;font-size:18px;font-weight:800}
+.negado{padding:30px 20px;text-align:center;font-size:17px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="top"><div class="marca">QUIZ <b>KAIZEN</b><span>controle</span></div><span class="dot" id="dot"></span></div>
+<main id="main">
+  <div class="card">
+    <div class="fase" id="fase">Conectando…</div>
+    <div class="titulo" id="titulo"></div>
+    <p class="sub" id="sub"></p>
+    <div class="barra" id="barra" hidden><i id="barraI"></i></div>
+    <div id="extra"></div>
+  </div>
+  <div class="numeros">
+    <div class="num"><b id="nOn">0</b><span>no jogo agora</span></div>
+    <div class="num"><b id="nResp">–</b><span id="nRespTxt">responderam</span></div>
+  </div>
+</main>
+<div class="acoes" id="acoes">
+  <button class="btn" id="bMain" type="button" disabled>…</button>
+  <div class="linha"><button class="btn sec" id="bInicio" type="button">⟲ Início</button><button class="btn perigo" id="bLimpar" type="button">🧹 Limpar jogadores</button></div>
+</div>
+<div class="modal" id="modal"><div><p id="mTxt"></p><button class="btn" id="mSim" type="button">Sim</button><button class="btn sec" id="mNao" type="button">Cancelar</button></div></div>
+
+<script>window.Demo=parent.Demo;window.fetch=(u,o)=>Demo.fetch(u,o);window.EventSource=function(u){const e=new Demo.ES(u);(window.__es=window.__es||[]).push(e);return e};addEventListener("pagehide",()=>(window.__es||[]).forEach(e=>e.close()));window.__urlJogo=parent.__urlJogo;window.__ctlUrl=parent.__ctlUrl;window.confirm=()=>true;window.alert=m=>console.log(m);window.__qr=u=>"data:image/svg+xml,"+encodeURIComponent(Demo.qr(u));window.__csv=()=>Demo.csv();</script>
+<script src="avatar.js"></script>
+<script src="common.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const chave = new URLSearchParams(location.search).get('chave') || '';
+  let S = null, fase = 'lobby', q = null, rev = null, rk = null, quizSel = null, cont = {n: 0, de: 0}, raf = null;
+  const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+
+  async function acao(nome, body){
+    if (navigator.vibrate) navigator.vibrate(25);
+    const r = await fetch('/api/host/' + nome + '?chave=' + encodeURIComponent(chave), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}).catch(() => null);
+    if (!r || !r.ok) aviso('Não consegui falar com o notebook. Confira o Wi-Fi.');
+  }
+  function aviso(t){ $('sub').textContent = t; }
+  function confirma(txt){ return new Promise(ok => { $('mTxt').textContent = txt; $('modal').classList.add('on'); $('mSim').onclick = () => { $('modal').classList.remove('on'); ok(true); }; $('mNao').onclick = () => { $('modal').classList.remove('on'); ok(false); }; }); }
+
+  function opcoes(){
+    if (!S) return [];
+    const o = S.quizzes.map(z => ({ids: [z.id], nome: z.nome + ' · ' + z.n + ' perguntas'}));
+    if (S.quizzes.length > 1) o.push({ids: S.quizzes.map(z => z.id), nome: 'Todos · ' + S.quizzes.reduce((a, z) => a + z.n, 0) + ' perguntas'});
+    return o;
+  }
+  function desenhar(){
+    cancelAnimationFrame(raf);
+    $('nOn').textContent = S ? S.online : 0;
+    $('barra').hidden = true; $('extra').innerHTML = '';
+    const bm = $('bMain'); bm.disabled = false;
+    $('bLimpar').hidden = fase !== 'lobby'; $('bInicio').hidden = fase === 'lobby';
+    if (fase === 'lobby') {
+      $('fase').textContent = 'Sala de espera'; $('titulo').textContent = 'Aguardando os participantes';
+      $('sub').textContent = 'Quando todos entrarem, escolha a rodada e comece.';
+      $('nResp').textContent = '–'; $('nRespTxt').textContent = 'responderam';
+      const o = opcoes(); if (!quizSel && o[0]) quizSel = o[0].ids;
+      $('extra').innerHTML = '<div class="rodadas">' + o.map((x, i) => '<button type="button" data-i="' + i + '" aria-pressed="' + (JSON.stringify(x.ids) === JSON.stringify(quizSel)) + '">' + Q.esc(x.nome) + '</button>').join('') + '</div>';
+      $('extra').querySelectorAll('button').forEach(b => b.onclick = () => { quizSel = o[+b.dataset.i].ids; desenhar(); });
+      bm.textContent = '▶ Começar o jogo';
+    } else if (fase === 'question' && q) {
+      $('fase').textContent = 'Pergunta ' + (q.idx + 1) + ' de ' + q.total;
+      $('titulo').textContent = q.texto;
+      const L = ['▲', '◆', '●', '■'];
+      $('extra').innerHTML = '<div class="certa">✔<div><small>RESPOSTA CERTA (só você vê)</small>' + L[q.correta] + ' ' + Q.esc(q.opcoes[q.correta]) + '</div></div>';
+      $('barra').hidden = false;
+      bm.textContent = '⏹ Encerrar o tempo agora';
+      const loop = () => {
+        const t = Q.agora();
+        if (t < q.openAt) { $('sub').textContent = 'Leitura: as opções liberam em ' + Math.ceil((q.openAt - t) / 1000) + 's'; $('barraI').style.transform = 'scaleX(1)'; }
+        else { const r = Math.max(0, q.closeAt - t); $('sub').textContent = r > 0 ? 'Respondendo · ' + Math.ceil(r / 1000) + 's restantes' : 'Tempo esgotado, mostrando resultado…'; $('barraI').style.transform = 'scaleX(' + (r / q.limitMs) + ')'; if (r <= 0) return; }
+        raf = requestAnimationFrame(loop);
+      };
+      loop();
+    } else if (fase === 'reveal' && rev) {
+      $('fase').textContent = 'Resultado · pergunta ' + (rev.idx + 1) + ' de ' + rev.total;
+      $('titulo').textContent = Math.round(rev.acertos / Math.max(1, rev.jogadores) * 100) + '% acertaram';
+      $('sub').textContent = rev.acertos + ' de ' + rev.jogadores + ' jogadores. O telão mostra a resposta certa.';
+      const max = Math.max(1, ...rev.contagem);
+      $('extra').innerHTML = '<div class="ops">' + rev.opcoes.map((t, i) => '<div class="' + (i === rev.correta ? 'ok' : '') + '" style="background:' + Q.CORES_OP[i] + (i === rev.correta ? '' : ';opacity:.45') + '"><i style="transform:scaleX(' + (rev.contagem[i] / max) + ')"></i><span>' + Q.esc(t) + '</span><b>' + rev.contagem[i] + '</b></div>').join('') + '</div>';
+      bm.textContent = '🏁 Mostrar ranking';
+    } else if (fase === 'ranking' && rk) {
+      $('fase').textContent = 'Ranking · depois da pergunta ' + (rk.idx + 1) + ' de ' + rk.total;
+      $('titulo').textContent = rk.ultima ? 'Última pergunta concluída!' : 'Ranking no telão';
+      $('sub').textContent = 'Quando a animação terminar, avance.';
+      $('extra').innerHTML = '<div class="top3">' + rk.top.slice(0, 3).map((p, i) => '<div>' + ['🥇', '🥈', '🥉'][i] + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
+      bm.textContent = rk.ultima ? '🏆 Mostrar o pódio final' : '▶ Próxima pergunta';
+    } else if (fase === 'final') {
+      $('fase').textContent = 'Fim de jogo'; $('titulo').textContent = 'Pódio no telão 🏆';
+      $('sub').textContent = 'Os resultados já foram salvos no notebook (pasta "resultados").';
+      const f = S && S.final; if (f) $('extra').innerHTML = '<div class="top3">' + f.top.slice(0, 6).map((p, i) => '<div>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + 'º') + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
+      bm.textContent = '🔁 Nova rodada (mesmos jogadores)';
+    }
+  }
+  function respondidas(c){ cont = c; $('nResp').textContent = c.n + '/' + c.de; $('nRespTxt').textContent = 'responderam'; }
+
+  $('bMain').onclick = async () => {
+    if (fase === 'lobby') { if (S && !S.online && !(await confirma('Ninguém conectado ainda. Começar mesmo assim?'))) return; acao('start', {quizzes: quizSel}); }
+    else if (fase === 'question') { if (await confirma('Encerrar o tempo desta pergunta agora?')) acao('skip'); }
+    else if (fase === 'reveal') acao('next');
+    else if (fase === 'ranking') acao(rk && rk.ultima ? 'final' : 'next');
+    else if (fase === 'final') acao('lobby', {limpar: false});
+  };
+  $('bInicio').onclick = async () => { if (await confirma('Voltar à sala de espera? A rodada atual termina (o resultado já está salvo).')) acao('lobby', {limpar: false}); };
+  $('bLimpar').onclick = async () => { if (await confirma('Remover TODOS os jogadores? Use só ao trocar de turma.')) acao('lobby', {limpar: true}); };
+
+  function conectar(){
+    const es = new EventSource('/events?role=host&chave=' + encodeURIComponent(chave));
+    es.onopen = () => $('dot').classList.remove('off');
+    es.onerror = () => $('dot').classList.add('off');
+    es.addEventListener('negado', () => { es.close(); document.getElementById('main').innerHTML = '<div class="negado">Chave do controle inválida.<br><br>No telão, toque em <b>📱 Controle pelo celular</b> e leia o QR Code de novo.</div>'; $('acoes').hidden = true; });
+    es.addEventListener('state', e => { S = JSON.parse(e.data); fase = S.phase; if (S.q) { q = S.q; respondidas(S.respondidas || {n: 0, de: 0}); } rev = S.reveal || rev; rk = S.ranking || rk; desenhar(); });
+    es.addEventListener('players', e => { const d = JSON.parse(e.data); if (S) Object.assign(S, d); $('nOn').textContent = d.online; });
+    es.addEventListener('question', e => { q = JSON.parse(e.data); fase = 'question'; respondidas(q.respondidas || {n: 0, de: S ? S.online : 0}); desenhar(); if (navigator.vibrate) navigator.vibrate(40); });
+    es.addEventListener('answered', e => respondidas(JSON.parse(e.data)));
+    es.addEventListener('reveal', e => { rev = JSON.parse(e.data); fase = 'reveal'; desenhar(); if (navigator.vibrate) navigator.vibrate([30, 50, 30]); });
+    es.addEventListener('ranking', e => { rk = JSON.parse(e.data); fase = 'ranking'; desenhar(); });
+    es.addEventListener('final', e => { if (S) S.final = JSON.parse(e.data); fase = 'final'; desenhar(); });
+  }
+  Q.sincronizar(6).then(conectar);
+}
+</script>
+</body>
+</html>
