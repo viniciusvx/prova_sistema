@@ -128,24 +128,31 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
 
   function opcoes(){
     if (!S) return [];
-    const o = S.quizzes.map(z => ({ids: [z.id], nome: z.nome + ' · ' + z.n + ' perguntas'}));
-    if (S.quizzes.length > 1) o.push({ids: S.quizzes.map(z => z.id), nome: 'Todos · ' + S.quizzes.reduce((a, z) => a + z.n, 0) + ' perguntas'});
-    return o;
+    // uma rodada por vez: no fim das rodadas os pontos são somados no ranking geral
+    const feitas = S.rodadasFeitas || [];
+    return S.quizzes.map((z, i) => ({ids: [z.id], nome: 'Rodada ' + (i + 1) + ': ' + z.nome + ' · ' + z.n + ' perguntas' + (feitas.includes(z.id) ? ' ✓ jogada' : '')}));
   }
   function desenhar(){
     cancelAnimationFrame(raf);
     $('nOn').textContent = S ? S.online : 0;
     $('barra').hidden = true; $('extra').innerHTML = '';
     const bm = $('bMain'); bm.disabled = false;
-    $('bLimpar').hidden = fase !== 'lobby'; $('bInicio').hidden = fase === 'lobby';
+    $('bLimpar').hidden = fase !== 'lobby'; $('bInicio').hidden = fase === 'lobby' || fase === 'geral';
+    const feitas = (S && S.rodadasFeitas) || [];
     if (fase === 'lobby') {
       $('fase').textContent = 'Sala de espera'; $('titulo').textContent = 'Aguardando os participantes';
       $('sub').textContent = 'Quando todos entrarem, escolha a rodada e comece.';
       $('nResp').textContent = '–'; $('nRespTxt').textContent = 'responderam';
-      const o = opcoes(); if (!quizSel && o[0]) quizSel = o[0].ids;
-      $('extra').innerHTML = '<div class="rodadas">' + o.map((x, i) => '<button type="button" data-i="' + i + '" aria-pressed="' + (JSON.stringify(x.ids) === JSON.stringify(quizSel)) + '">' + Q.esc(x.nome) + '</button>').join('') + '</div>';
-      $('extra').querySelectorAll('button').forEach(b => b.onclick = () => { quizSel = o[+b.dataset.i].ids; desenhar(); });
-      bm.textContent = '▶ Começar o jogo';
+      const o = opcoes();
+      if ((!quizSel || feitas.includes(quizSel[0])) && S && S.proxima) quizSel = [S.proxima.id];
+      if (!quizSel && o[0]) quizSel = o[0].ids;
+      if (feitas.length) $('sub').textContent = (S.proxima ? 'Próxima: ' + S.proxima.nome + '. ' : 'Todas as rodadas já foram jogadas. ') + 'Os pontos de cada rodada somam no ranking geral.';
+      $('extra').innerHTML = '<div class="rodadas">' + o.map((x, i) => '<button type="button" data-i="' + i + '" aria-pressed="' + (JSON.stringify(x.ids) === JSON.stringify(quizSel)) + '">' + Q.esc(x.nome) + '</button>').join('') + '</div>' +
+        (feitas.length ? '<div class="rodadas"><button type="button" id="bGeral">🏆 Mostrar ranking geral no telão</button></div>' : '');
+      $('extra').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { quizSel = o[+b.dataset.i].ids; desenhar(); });
+      if ($('bGeral')) $('bGeral').onclick = async () => { if (await confirma('Mostrar o ranking geral (soma das rodadas jogadas) no telão?')) acao('geral', {de: 'lobby'}); };
+      const nomeSel = S && S.quizzes.find(z => quizSel && z.id === quizSel[0]);
+      bm.textContent = '▶ Começar ' + (nomeSel ? nomeSel.nome : 'o jogo');
     } else if (fase === 'question' && q) {
       $('fase').textContent = 'Pergunta ' + (q.idx + 1) + ' de ' + q.total;
       $('titulo').textContent = q.texto;
@@ -174,10 +181,19 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
       $('extra').innerHTML = '<div class="top3">' + rk.top.slice(0, 3).map((p, i) => '<div>' + ['🥇', '🥈', '🥉'][i] + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
       bm.textContent = rk.ultima ? '🏆 Mostrar o pódio final' : '▶ Próxima pergunta';
     } else if (fase === 'final') {
-      $('fase').textContent = 'Fim de jogo'; $('titulo').textContent = 'Pódio no telão 🏆';
-      $('sub').textContent = 'Os resultados já foram salvos no notebook (pasta "resultados").';
-      const f = S && S.final; if (f) $('extra').innerHTML = '<div class="top3">' + f.top.slice(0, 6).map((p, i) => '<div>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + 'º') + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
-      bm.textContent = '🔁 Nova rodada (mesmos jogadores)';
+      $('fase').textContent = 'Fim da rodada'; $('titulo').textContent = 'Pódio no telão 🏆';
+      const f = S && S.final;
+      const prox = f ? f.proxima : S && S.proxima;
+      $('titulo').textContent = 'Pódio da rodada ' + (f && f.rodada ? f.rodada : '') + ' no telão 🏆';
+      $('sub').textContent = prox ? 'Quando quiser, comece a próxima rodada: ' + prox.nome + '. Os pontos vão somar no ranking geral.' : 'Todas as rodadas acabaram! Agora mostre o ranking geral (soma das rodadas).';
+      if (f) $('extra').innerHTML = '<div class="top3">' + f.top.slice(0, 6).map((p, i) => '<div>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + 'º') + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
+      bm.textContent = prox ? '▶ Começar rodada ' + prox.num + ': ' + prox.nome : '🏆 Mostrar o ranking geral';
+    } else if (fase === 'geral') {
+      const g = S && S.geral;
+      $('fase').textContent = 'Fim do evento'; $('titulo').textContent = 'Ranking geral no telão 🏆';
+      $('sub').textContent = g ? g.rodadas.join(' + ') + ' · ' + g.jogadores + ' jogadores. A planilha do ranking geral foi salva no notebook (pasta "resultados").' : '';
+      if (g) $('extra').innerHTML = '<div class="top3">' + g.top.slice(0, 6).map((p, i) => '<div>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + 'º') + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
+      bm.textContent = '⟲ Voltar à sala de espera';
     }
   }
   function respondidas(c){ cont = c; $('nResp').textContent = c.n + '/' + c.de; $('nRespTxt').textContent = 'responderam'; }
@@ -188,10 +204,15 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     else if (fase === 'question') { if (await confirma('Encerrar o tempo desta pergunta agora?')) acao('skip', w); }
     else if (fase === 'reveal') acao('next', w);
     else if (fase === 'ranking') acao(rk && rk.ultima ? 'final' : 'next', w);
-    else if (fase === 'final') acao('lobby', {limpar: false, ...w});
+    else if (fase === 'final') {
+      const f = S && S.final, prox = f ? f.proxima : S && S.proxima;
+      if (prox) { if (await confirma('Começar a rodada ' + prox.num + ' (' + prox.nome + ') agora?')) acao('start', {quizzes: [prox.id], ...w}); }
+      else acao('geral', w);
+    }
+    else if (fase === 'geral') { if (await confirma('Voltar à sala de espera? O ranking geral já está salvo.')) acao('lobby', {limpar: false, ...w}); }
   };
   $('bInicio').onclick = async () => { if (await confirma('Voltar à sala de espera? A rodada atual termina (o resultado já está salvo).')) acao('lobby', {limpar: false}); };
-  $('bLimpar').onclick = async () => { if (await confirma('Remover TODOS os jogadores? Use só ao trocar de turma.')) acao('lobby', {limpar: true}); };
+  $('bLimpar').onclick = async () => { if (await confirma('Remover TODOS os jogadores e zerar o ranking geral? Use só ao trocar de turma.')) acao('lobby', {limpar: true}); };
 
   function conectar(){
     const es = new EventSource('/events?role=host&ctl=1&chave=' + encodeURIComponent(chave));
@@ -206,7 +227,8 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     es.addEventListener('answered', e => respondidas(JSON.parse(e.data)));
     es.addEventListener('reveal', e => { rev = JSON.parse(e.data); fase = 'reveal'; desenhar(); if (navigator.vibrate) navigator.vibrate([30, 50, 30]); });
     es.addEventListener('ranking', e => { rk = JSON.parse(e.data); fase = 'ranking'; desenhar(); });
-    es.addEventListener('final', e => { if (S) S.final = JSON.parse(e.data); fase = 'final'; desenhar(); });
+    es.addEventListener('final', e => { const f = JSON.parse(e.data); if (S) { S.final = f; S.proxima = f.proxima; } fase = 'final'; desenhar(); });
+    es.addEventListener('geral', e => { if (S) S.geral = JSON.parse(e.data); fase = 'geral'; desenhar(); });
   }
   $('fSenha').addEventListener('submit', (e) => {
     e.preventDefault(); const v = $('pin').value.trim();

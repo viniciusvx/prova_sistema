@@ -53,19 +53,20 @@ const RESPOSTA_MS = (p) => (p.tempo ?? banco.tempoRespostaSegundos ?? 20) * 1000
 
 // ---------------------------------------------------------------- estado do jogo
 const G = {
-  phase: 'lobby',          // lobby | question | reveal | ranking | final
+  phase: 'lobby',          // lobby | question | reveal | ranking | final | geral
   quizIds: [], quizNome: '', perguntas: [],
   idx: -1, openAt: 0, closeAt: 0, limitMs: 0,
   players: new Map(),      // id -> jogador
   timers: [], gameId: crypto.randomUUID().slice(0, 8), startedAt: null,
   lastReveal: null,
+  rodadasFeitas: [],       // rodadas concluídas [{id, nome, nPerg}] → somadas no ranking geral
 };
 const now = () => Date.now();
 
 function novoJogador(dados) {
   const id = crypto.randomUUID();
   return { id, token: crypto.randomBytes(12).toString('hex'), nome: dados.nome, mat: dados.mat, email: dados.email || '', avatar: dados.avatar,
-    score: 0, acertos: 0, tempoTotal: 0, streak: 0, rank: 0, prevRank: 0, respostas: {}, conns: new Set(), joinedAt: now() };
+    score: 0, acertos: 0, tempoTotal: 0, streak: 0, rank: 0, prevRank: 0, respostas: {}, rodadas: {}, conns: new Set(), joinedAt: now() };
 }
 const conectado = (p) => p.conns.size > 0;
 const ordenados = () => [...G.players.values()].sort((a, b) =>
@@ -104,7 +105,8 @@ function estadoParaJogador(p) {
   if (G.phase === 'question') { base.q = perguntaPublica(); base.jaRespondeu = !!p.respostas[G.idx]; }
   if (G.phase === 'reveal' || G.phase === 'ranking') base.resultado = resultadoDoJogador(p);
   if (G.phase === 'ranking') base.resultado.top5 = top5Publico();
-  if (G.phase === 'final') base.final = { rank: p.rank, total: G.players.size, score: p.score, acertos: p.acertos, nPerg: G.perguntas.length, ...vizinhos(p) };
+  if (G.phase === 'final') base.final = finalDoJogador(p);
+  if (G.phase === 'geral') base.geral = geralDoJogador(p);
   return base;
 }
 function estadoParaHost() {
@@ -115,6 +117,8 @@ function estadoParaHost() {
   if (G.phase === 'reveal') base.reveal = G.lastReveal;
   if (G.phase === 'ranking') base.ranking = rankingPayload();
   if (G.phase === 'final') base.final = finalPayload();
+  if (G.phase === 'geral') base.geral = geralPayload();
+  base.rodadasFeitas = G.rodadasFeitas.map(r => r.id); base.proxima = proximaRodada();
   return base;
 }
 
@@ -279,9 +283,64 @@ function mostrarRanking() {
   for (const p of G.players.values()) paraJogador(p, 'ranking', { ...resultadoDoJogador(p), top5 });
 }
 
+// ---------------------------------------------------------------- rodadas e ranking geral (Quiz 1 + Quiz 2)
+const chaveRodada = () => G.quizIds.join('+');
+function proximaRodada() {
+  const q = banco.quizzes.find(z => !G.rodadasFeitas.some(r => r.id === z.id));
+  return q ? { id: q.id, nome: q.nome, n: q.perguntas.length, num: G.rodadasFeitas.length + 1 } : null;
+}
+function registrarRodada() {
+  const id = chaveRodada(), r = { id, nome: G.quizNome, nPerg: G.perguntas.length };
+  const i = G.rodadasFeitas.findIndex(x => x.id === id);
+  if (i >= 0) G.rodadasFeitas[i] = r; else G.rodadasFeitas.push(r);   // rodada repetida: vale a última vez
+  for (const p of G.players.values()) { p.rodadas = p.rodadas || {}; p.rodadas[id] = { score: p.score, acertos: p.acertos, tempoTotal: p.tempoTotal }; }
+}
+function totalGeral(p) {
+  let score = 0, acertos = 0, tempo = 0; const partes = [];
+  for (const r of G.rodadasFeitas) {
+    const x = (p.rodadas || {})[r.id];
+    partes.push({ nome: r.nome, score: x ? x.score : 0, acertos: x ? x.acertos : 0, jogou: !!x });
+    if (x) { score += x.score; acertos += x.acertos; tempo += x.tempoTotal; }
+  }
+  return { score, acertos, tempo, partes };
+}
+function ordemGeral() {
+  return [...G.players.values()].map(p => ({ p, t: totalGeral(p) }))
+    .sort((a, b) => b.t.score - a.t.score || b.t.acertos - a.t.acertos || a.t.tempo - b.t.tempo || a.p.joinedAt - b.p.joinedAt);
+}
+const nPergGeral = () => G.rodadasFeitas.reduce((a, r) => a + r.nPerg, 0);
+let cacheGeral = null; // a ordem só muda quando uma rodada termina
+function ordemGeralCache() { if (!cacheGeral) cacheGeral = ordemGeral(); return cacheGeral; }
+function geralPayload() {
+  const o = ordemGeralCache(), n = nPergGeral();
+  return { geral: true, rodadas: G.rodadasFeitas.map(r => r.nome), nPerg: n, jogadores: o.length,
+    top: o.slice(0, 10).map(({ p, t }) => ({ id: p.id, nome: p.nome, mat: p.mat, avatar: p.avatar, score: t.score, acertos: t.acertos, partes: t.partes })),
+    media: o.length ? o.reduce((a, x) => a + x.t.acertos, 0) / o.length : 0, gabaritaram: o.filter(x => x.t.acertos === n).length };
+}
+function geralDoJogador(p) {
+  let o = ordemGeralCache(), i = o.findIndex(x => x.p === p);
+  if (i < 0) { cacheGeral = null; o = ordemGeralCache(); i = o.findIndex(x => x.p === p); if (i < 0) return null; }
+  const t = o[i].t, f = o[i - 1], a = o[i + 1];
+  return { geral: true, rank: i + 1, total: o.length, score: t.score, acertos: t.acertos, nPerg: nPergGeral(), partes: t.partes,
+    frente: f ? { nome: f.p.nome, avatar: f.p.avatar, diff: f.t.score - t.score } : null,
+    atras: a ? { nome: a.p.nome, avatar: a.p.avatar, diff: t.score - a.t.score } : null };
+}
+function mostrarGeral() {
+  if (!G.rodadasFeitas.length) return;
+  limparTimers(); G.phase = 'geral'; cacheGeral = null;
+  paraHosts('geral', geralPayload());
+  for (const p of G.players.values()) paraJogador(p, 'geral', geralDoJogador(p));
+  salvarGeral();
+}
+function finalDoJogador(p) {
+  return { rank: p.rank, total: G.players.size, score: p.score, acertos: p.acertos, nPerg: G.perguntas.length, ...vizinhos(p),
+    rodada: G.rodadasFeitas.findIndex(r => r.id === chaveRodada()) + 1, nRodadas: banco.quizzes.length, quizNome: G.quizNome, proxima: proximaRodada() };
+}
+
 function finalPayload() {
   const ord = ordenados();
   return { top: ord.slice(0, 6).map(publico), jogadores: G.players.size, nPerg: G.perguntas.length,
+    rodada: G.rodadasFeitas.findIndex(r => r.id === chaveRodada()) + 1, nRodadas: banco.quizzes.length, proxima: proximaRodada(),
     media: G.players.size ? ord.reduce((a, p) => a + p.acertos, 0) / G.players.size : 0,
     gabaritaram: ord.filter(p => p.acertos === G.perguntas.length).length };
 }
@@ -289,14 +348,16 @@ function finalizar() {
   limparTimers();
   G.phase = 'final';
   G.ordem = ordenados(); G.ordem.forEach((p, i) => { p.rank = i + 1; });
+  registrarRodada(); cacheGeral = null;
   paraHosts('final', finalPayload());
-  for (const p of G.players.values()) paraJogador(p, 'final', { rank: p.rank, total: G.players.size, score: p.score, acertos: p.acertos, nPerg: G.perguntas.length, ...vizinhos(p) });
+  for (const p of G.players.values()) paraJogador(p, 'final', finalDoJogador(p));
   salvarResultados();
 }
 
 function voltarAoLobby(limparTodos) {
   limparTimers();
   G.phase = 'lobby'; G.idx = -1; G.perguntas = []; G.quizNome = ''; G.lastReveal = null;
+  if (limparTodos) { G.rodadasFeitas = []; cacheGeral = null; }   // turma nova: ranking geral começa do zero
   for (const [id, p] of G.players) {
     if (limparTodos) { G.players.delete(id); paraJogador(p, 'kicked', {}); }
     else Object.assign(p, { score: 0, acertos: 0, tempoTotal: 0, streak: 0, rank: 0, prevRank: 0, respostas: {} });
@@ -322,6 +383,27 @@ function gerarCSV() {
   });
   return '﻿' + linhas.map(l => l.map(csvCel).join(';')).join('\r\n');
 }
+function gerarCSVGeral() {
+  const cab = ['Posição geral', 'Nome', 'Matrícula', 'E-mail'];
+  G.rodadasFeitas.forEach(r => cab.push(r.nome + ' · pontos', r.nome + ' · acertos'));
+  cab.push('TOTAL de pontos', 'Total de acertos (de ' + nPergGeral() + ')', 'Tempo total (s)');
+  const linhas = [cab];
+  ordemGeral().forEach(({ p, t }, i) => {
+    const l = [i + 1, p.nome, p.mat, p.email || ''];
+    t.partes.forEach(x => l.push(x.jogou ? x.score : '(não jogou)', x.jogou ? x.acertos : ''));
+    l.push(t.score, t.acertos, (t.tempo / 1000).toFixed(2).replace('.', ','));
+    linhas.push(l);
+  });
+  return '\ufeff' + linhas.map(l => l.map(csvCel).join(';')).join('\r\n');
+}
+function salvarGeral() {
+  persistir();
+  try {
+    fs.mkdirSync(RES_DIR, { recursive: true });
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    fs.writeFileSync(path.join(RES_DIR, d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + 'h' + z(d.getMinutes()) + '_RANKING-GERAL.csv'), gerarCSVGeral());
+  } catch (e) { console.error('Não consegui salvar o ranking geral:', e.message); }
+}
 function nomeArquivo() {
   const d = G.startedAt || new Date(); const z = (n) => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + 'h' + z(d.getMinutes()) + '_' + G.quizNome.replace(/[^\w]+/g, '-');
@@ -344,7 +426,7 @@ function persistir() {
     try {
       fs.mkdirSync(RES_DIR, { recursive: true });
       const players = [...G.players.values()].map(({ conns, ...p }) => p);
-      fs.writeFileSync(ESTADO, JSON.stringify({ salvoEm: now(), phase: G.phase, quizIds: G.quizIds, idx: G.idx, gameId: G.gameId, startedAt: G.startedAt, players }));
+      fs.writeFileSync(ESTADO, JSON.stringify({ salvoEm: now(), phase: G.phase, quizIds: G.quizIds, idx: G.idx, gameId: G.gameId, startedAt: G.startedAt, rodadasFeitas: G.rodadasFeitas, players }));
     } catch (e) {}
   }, 400);
 }
@@ -352,7 +434,8 @@ function recuperar() {
   try {
     const s = JSON.parse(fs.readFileSync(ESTADO, 'utf8'));
     if (now() - s.salvoEm > 12 * 3600 * 1000) return;
-    for (const p of s.players) { p.conns = new Set(); G.players.set(p.id, p); }
+    for (const p of s.players) { p.conns = new Set(); p.rodadas = p.rodadas || {}; G.players.set(p.id, p); }
+    G.rodadasFeitas = Array.isArray(s.rodadasFeitas) ? s.rodadasFeitas : [];
     const qs = banco.quizzes.filter(q => (s.quizIds || []).includes(q.id));
     if (qs.length && s.phase !== 'lobby') {
       G.quizIds = qs.map(q => q.id); G.quizNome = qs.map(q => q.nome).join(' + '); G.perguntas = qs.flatMap(q => q.perguntas);
@@ -365,6 +448,7 @@ function recuperar() {
       if (G.phase === 'lobby') { G.perguntas = []; G.quizNome = ''; }
       if (G.phase === 'ranking') G.lastReveal = null;
     }
+    if (s.phase === 'geral' && G.rodadasFeitas.length) G.phase = 'geral';
     console.log('  Jogo anterior recuperado: ' + G.players.size + ' jogadores' + (G.phase !== 'lobby' ? ', ' + G.quizNome + ', pergunta ' + (G.idx + 1) : '') + '.');
     console.log('  (Para começar do zero, use "Início" > "Limpar jogadores" no telão.)');
   } catch (e) {}
@@ -432,8 +516,9 @@ const server = http.createServer(async (req, res) => {
       if (rota === '/qr.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end(qrSVG(url.searchParams.get('u') || '')); }
       if (rota === '/resultados.csv') {
         if (!hostAutorizado(req, url)) return json(res, 403, { erro: 'Somente no computador do telão' });
-        res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + nomeArquivo() + '.csv"' });
-        return res.end(gerarCSV());
+        const geral = G.phase === 'geral' || url.searchParams.get('geral') === '1';
+        res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + (geral ? 'RANKING-GERAL' : nomeArquivo()) + '.csv"' });
+        return res.end(geral ? gerarCSVGeral() : gerarCSV());
       }
       if (rota === '/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -498,6 +583,7 @@ const server = http.createServer(async (req, res) => {
         else if (acao === 'skip') { if (G.phase === 'question') revelar(); }
         else if (acao === 'ranking') mostrarRanking();
         else if (acao === 'final') { if (G.phase === 'reveal' || G.phase === 'ranking') finalizar(); }
+        else if (acao === 'geral') { if (G.phase === 'final' || G.phase === 'lobby' || G.phase === 'geral') mostrarGeral(); }
         else if (acao === 'lobby') voltarAoLobby(!!body.limpar);
         else if (acao === 'kick') { const p = G.players.get(body.id); if (p) { G.players.delete(p.id); paraJogador(p, 'kicked', {}); for (const r of p.conns) r.end(); avisarLobby(); } }
         else if (acao === 'reload') { carregarPerguntas(); paraHosts('state', estadoParaHost()); }
@@ -618,17 +704,18 @@ ouvir(0);
   const botIds = new Set();
   function controleAuto() {
     const h = new ES('/events?role=host');
-    let fase = 'lobby', marca = 0, timer = null;
+    let fase = 'lobby', marca = 0, timer = null, prox = null;
     const depois = (ms, f) => { clearTimeout(timer); const m = ++marca; timer = setTimeout(() => { if (m === marca && Demo.auto) f(); }, ms); };
     const acao = (n, b) => dfetch('/api/host/' + n, { method: 'POST', body: JSON.stringify(b || {}) });
     const humano = (lista) => (lista || []).some(p => p.online && !botIds.has(p.id));
-    const lobby = (s) => { fase = 'lobby'; if (humano(s.players)) depois(4500, () => { if (fase === 'lobby') acao('start', { quizzes: ['quiz1', 'quiz2'] }); }); };
-    h.addEventListener('state', e => { const s = JSON.parse(e.data); fase = s.phase; if (s.phase === 'lobby') lobby(s); else if (s.phase === 'reveal') depois(5000, () => acao('next')); else if (s.phase === 'ranking') depois(8000, () => acao(s.ranking && s.ranking.ultima ? 'final' : 'next')); });
+    const lobby = (s) => { fase = 'lobby'; if (humano(s.players)) depois(4500, () => { if (fase === 'lobby') acao('start', { quizzes: [(prox || { id: 'quiz1' }).id] }); }); };
+    h.addEventListener('state', e => { const s = JSON.parse(e.data); fase = s.phase; prox = s.proxima; if (s.phase === 'lobby') lobby(s); else if (s.phase === 'reveal') depois(5000, () => acao('next')); else if (s.phase === 'ranking') depois(8000, () => acao(s.ranking && s.ranking.ultima ? 'final' : 'next')); });
     h.addEventListener('players', e => { if (fase === 'lobby') lobby(JSON.parse(e.data)); });
     h.addEventListener('question', () => { fase = 'question'; ++marca; });
     h.addEventListener('reveal', () => { fase = 'reveal'; depois(5500, () => acao('next')); });
     h.addEventListener('ranking', e => { fase = 'ranking'; const d = JSON.parse(e.data); depois(8500, () => acao(d.ultima ? 'final' : 'next')); });
-    h.addEventListener('final', () => { fase = 'final'; ++marca; });
+    h.addEventListener('final', e => { fase = 'final'; const f = JSON.parse(e.data); depois(9000, () => { if (fase === 'final') acao(f.proxima ? 'start' : 'geral', f.proxima ? { quizzes: [f.proxima.id] } : {}); }); });
+    h.addEventListener('geral', () => { fase = 'geral'; ++marca; });
   }
   const Demo = self.Demo = {
     fetch: dfetch, ES, qr, auto: true, mkReq, handle: (req, res) => handler(req, res),

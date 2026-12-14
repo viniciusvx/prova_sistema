@@ -377,6 +377,7 @@ function conectar(){
   es.addEventListener('reveal', e => mostrarResultado(JSON.parse(e.data)));
   es.addEventListener('ranking', e => mostrarRanking(JSON.parse(e.data)));
   es.addEventListener('final', e => mostrarFinal(JSON.parse(e.data)));
+  es.addEventListener('geral', e => mostrarFinal(JSON.parse(e.data)));
   es.addEventListener('kicked', () => { es.close(); es = null; delete perfil.id; delete perfil.token; salvar(); $('eu').hidden = true; $('aviso').classList.remove('on'); editando = false; tela('tDados'); $('erroDados').textContent = 'O jogo foi reiniciado. Confira seus dados e entre de novo.'; });
 }
 let ptsAtual = 0;
@@ -395,6 +396,7 @@ function aplicarEstado(s){
   if (s.phase === 'reveal') return mostrarResultado(s.resultado);
   if (s.phase === 'ranking') return mostrarRanking(s.resultado);
   if (s.phase === 'final') return mostrarFinal(s.final);
+  if (s.phase === 'geral' && s.geral) return mostrarFinal(s.geral);
 }
 const DICAS = ['Quanto mais rápido você acertar, mais pontos ganha ⚡', 'Acertos seguidos dão bônus de sequência 🔥', 'As opções aparecem no mesmo instante para todos 🤝', 'Olhe para o telão: a pergunta aparece lá também 📺', 'Errou? Faz parte do PDCA: Planejar, Fazer, Verificar e Agir 🔁'];
 let dicaTimer = null;
@@ -540,11 +542,18 @@ function mostrarFinal(f){
   const top = f.rank <= 6;
   const tro = f.rank === 1 ? '🏆' : f.rank === 2 ? '🥈' : f.rank === 3 ? '🥉' : top ? '🏅' : '🎉';
   $('fin').className = 'res final ' + (top ? 'ok' : 'na');
-  $('fin').innerHTML = '<div class="trofeu">' + tro + '</div>' + Avatar.svg(perfil.avatar, {cls:'av acena'}) + '<div class="big">' + (f.rank === 1 ? 'CAMPEÃO!' : top ? 'Você está entre os 6!' : 'Fim de jogo!') + '</div>' +
-    '<div class="pos">Sua posição final<b>' + f.rank + 'º</b>de ' + f.total + ' jogadores</div>' +
-    '<div class="ganho">' + fmt(f.score) + ' pts</div>' +
+  const g = !!f.geral, rodada = !g && f.rodada ? 'rodada ' + f.rodada : '';
+  const grande = g ? (f.rank === 1 ? 'CAMPEÃO GERAL!' : top ? 'Você está entre os 6 do geral!' : 'Fim do evento!')
+    : (f.rank === 1 ? 'Venceu a ' + (rodada || 'rodada') + '!' : top ? 'Top 6 da ' + (rodada || 'rodada') + '!' : 'Fim da ' + (rodada || 'rodada') + '!');
+  const partes = g && f.partes ? '<div class="msg">' + f.partes.map(x => Q.esc(x.nome) + ': ' + (x.jogou ? fmt(x.score) + ' pts' : 'não jogou')).join(' + ') + '</div>' : '';
+  const rodape = g ? 'Obrigado por participar do Evento de Melhoria Contínua! 🔁'
+    : f.proxima ? 'Seus pontos estão guardados. Na próxima rodada (' + Q.esc(f.proxima.nome) + ') eles vão somar no ranking geral. Fique nesta tela! 🔁'
+    : 'Agora vem o ranking geral, com a soma de todas as rodadas. Olhe o telão! 👀';
+  $('fin').innerHTML = '<div class="trofeu">' + tro + '</div>' + Avatar.svg(perfil.avatar, {cls:'av acena'}) + '<div class="big">' + grande + '</div>' +
+    '<div class="pos">' + (g ? 'Sua posição no ranking geral' : 'Sua posição na ' + (rodada || 'rodada')) + '<b>' + f.rank + 'º</b>de ' + f.total + ' jogadores</div>' +
+    '<div class="ganho">' + fmt(f.score) + ' pts' + (g ? ' no total' : '') + '</div>' + partes +
     '<div class="msg">' + f.acertos + ' de ' + f.nPerg + ' acertos</div>' + alvo(Object.assign({final: true}, f)) +
-    '<p class="sub" style="color:#fff;opacity:.85">Obrigado por participar do Evento de Melhoria Contínua! 🔁</p>';
+    '<p class="sub" style="color:#fff;opacity:.85">' + rodape + '</p>';
   tela('tFinal');
   confete(top ? 220 : 80);
 }
