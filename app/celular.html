@@ -275,7 +275,7 @@ canvas#confete{position:fixed;inset:0;pointer-events:none;z-index:50}
 <canvas id="confete"></canvas>
 <div class="aviso" id="aviso">Reconectando ao jogo…</div>
 
-<script>window.Demo=parent.Demo;window.fetch=(u,o)=>Demo.fetch(u,o);window.EventSource=function(u){const e=new Demo.ES(u);(window.__es=window.__es||[]).push(e);return e};addEventListener("pagehide",()=>(window.__es||[]).forEach(e=>e.close()));window.__urlJogo=parent.__urlJogo;window.__ctlUrl=parent.__ctlUrl;window.confirm=()=>true;window.alert=m=>console.log(m);window.__qr=u=>"data:image/svg+xml,"+encodeURIComponent(Demo.qr(u));window.__csv=()=>Demo.csv();</script>
+<script>window.Demo=parent.Demo;window.fetch=(u,o)=>Demo.fetch(u,o);window.EventSource=function(u){const e=new Demo.ES(u);(window.__es=window.__es||[]).push(e);return e};addEventListener("pagehide",()=>(window.__es||[]).forEach(e=>e.close()));window.__urlJogo=parent.__urlJogo;window.__ctlUrl=parent.__ctlUrl;window.__semSenha=!!parent.__semSenha;window.confirm=()=>true;window.alert=m=>console.log(m);window.__qr=u=>"data:image/svg+xml,"+encodeURIComponent(Demo.qr(u));window.__csv=()=>Demo.csv();</script>
 <script src="avatar.js"></script>
 <script src="common.js"></script>
 <script>

@@ -58,11 +58,23 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
 .modal.on{display:flex}
 .modal div{background:var(--p2);width:100%;max-width:520px;margin:0 auto;border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:12px}
 .modal p{margin:0;font-size:18px;font-weight:800}
+.senha{flex:1;padding:24px 16px;display:flex;flex-direction:column;justify-content:center;width:100%;max-width:520px;margin:0 auto}
+.senha input{width:100%;font:inherit;font-size:28px;letter-spacing:.3em;text-align:center;padding:14px;margin:16px 0 6px;border-radius:14px;border:2px solid var(--p3);background:var(--k);color:#fff;outline:none}
+.senha input:focus{border-color:var(--l)}
+.senha .erro{color:#FF7A7A;font-weight:700;min-height:22px;margin-bottom:10px}
 .negado{padding:30px 20px;text-align:center;font-size:17px;line-height:1.5}
 </style>
 </head>
 <body>
 <div class="top"><div class="marca">QUIZ <b>KAIZEN</b><span>controle</span></div><span class="dot" id="dot"></span></div>
+<section class="senha" id="senha" hidden>
+  <div class="card">
+    <div class="fase">Acesso do apresentador</div>
+    <div class="titulo">Digite a senha do controle</div>
+    <p class="sub">A senha fica com a organização do evento.</p>
+    <form id="fSenha" autocomplete="off"><input id="pin" type="password" inputmode="numeric" maxlength="20" aria-label="Senha do controle" autocomplete="off"><div class="erro" id="pinErro" role="alert"></div><button class="btn" type="submit">Entrar no controle</button></form>
+  </div>
+</section>
 <main id="main">
   <div class="card">
     <div class="fase" id="fase">Conectando…</div>
@@ -82,13 +94,20 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
 </div>
 <div class="modal" id="modal"><div><p id="mTxt"></p><button class="btn" id="mSim" type="button">Sim</button><button class="btn sec" id="mNao" type="button">Cancelar</button></div></div>
 
-<script>window.Demo=parent.Demo;window.fetch=(u,o)=>Demo.fetch(u,o);window.EventSource=function(u){const e=new Demo.ES(u);(window.__es=window.__es||[]).push(e);return e};addEventListener("pagehide",()=>(window.__es||[]).forEach(e=>e.close()));window.__urlJogo=parent.__urlJogo;window.__ctlUrl=parent.__ctlUrl;window.confirm=()=>true;window.alert=m=>console.log(m);window.__qr=u=>"data:image/svg+xml,"+encodeURIComponent(Demo.qr(u));window.__csv=()=>Demo.csv();</script>
+<script>window.Demo=parent.Demo;window.fetch=(u,o)=>Demo.fetch(u,o);window.EventSource=function(u){const e=new Demo.ES(u);(window.__es=window.__es||[]).push(e);return e};addEventListener("pagehide",()=>(window.__es||[]).forEach(e=>e.close()));window.__urlJogo=parent.__urlJogo;window.__ctlUrl=parent.__ctlUrl;window.__semSenha=!!parent.__semSenha;window.confirm=()=>true;window.alert=m=>console.log(m);window.__qr=u=>"data:image/svg+xml,"+encodeURIComponent(Demo.qr(u));window.__csv=()=>Demo.csv();</script>
 <script src="avatar.js"></script>
 <script src="common.js"></script>
 <script>
 {
   const $ = (id) => document.getElementById(id);
-  const chave = new URLSearchParams(location.search).get('chave') || '';
+  const LSC = 'quizKaizen.controle';
+  let chave = new URLSearchParams(location.search).get('chave') || '';
+  if (!chave) { try { chave = localStorage.getItem(LSC) || ''; } catch (e) {} }
+  const semSenha = !!window.__semSenha; // só na página de teste local
+  function pedirSenha(erro) {
+    $('senha').hidden = false; $('main').hidden = true; $('acoes').hidden = true;
+    $('pinErro').textContent = erro || ''; setTimeout(() => $('pin').focus(), 100);
+  }
   let S = null, fase = 'lobby', q = null, rev = null, rk = null, quizSel = null, cont = {n: 0, de: 0}, raf = null;
   const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
 
@@ -170,7 +189,8 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     const es = new EventSource('/events?role=host&chave=' + encodeURIComponent(chave));
     es.onopen = () => $('dot').classList.remove('off');
     es.onerror = () => $('dot').classList.add('off');
-    es.addEventListener('negado', () => { es.close(); document.getElementById('main').innerHTML = '<div class="negado">Chave do controle inválida.<br><br>No telão, toque em <b>📱 Controle pelo celular</b> e leia o QR Code de novo.</div>'; $('acoes').hidden = true; });
+    es.addEventListener('negado', () => { es.close(); try { localStorage.removeItem(LSC); } catch (e) {} chave = ''; pedirSenha('Senha incorreta. Tente de novo.'); });
+    es.addEventListener('state', () => { try { if (chave) localStorage.setItem(LSC, chave); } catch (e) {} }, { once: true });
     es.addEventListener('state', e => { S = JSON.parse(e.data); fase = S.phase; if (S.q) { q = S.q; respondidas(S.respondidas || {n: 0, de: 0}); } rev = S.reveal || rev; rk = S.ranking || rk; desenhar(); });
     es.addEventListener('players', e => { const d = JSON.parse(e.data); if (S) Object.assign(S, d); $('nOn').textContent = d.online; });
     es.addEventListener('question', e => { q = JSON.parse(e.data); fase = 'question'; respondidas(q.respondidas || {n: 0, de: S ? S.online : 0}); desenhar(); if (navigator.vibrate) navigator.vibrate(40); });
@@ -179,7 +199,13 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     es.addEventListener('ranking', e => { rk = JSON.parse(e.data); fase = 'ranking'; desenhar(); });
     es.addEventListener('final', e => { if (S) S.final = JSON.parse(e.data); fase = 'final'; desenhar(); });
   }
-  Q.sincronizar(6).then(conectar);
+  $('fSenha').addEventListener('submit', (e) => {
+    e.preventDefault(); const v = $('pin').value.trim();
+    if (!v) return pedirSenha('Digite a senha.');
+    chave = v; $('senha').hidden = true; $('main').hidden = false; $('acoes').hidden = false; $('pin').value = '';
+    Q.sincronizar(4).then(conectar);
+  });
+  if (!chave && !semSenha) pedirSenha(); else Q.sincronizar(6).then(conectar);
 }
 </script>
 </body>

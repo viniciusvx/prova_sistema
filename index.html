@@ -30,10 +30,9 @@ iframe.palco169{position:fixed;left:0;top:0;width:1600px;height:900px;border:0;d
 <body>
 <section id="escolha" hidden>
   <h1>Quiz <span>Kaizen</span> · teste em vários aparelhos</h1>
-  <p>Cada aparelho abre um link. Abra o telão primeiro (no notebook/projetor). Depois o controle no celular da apresentadora e o “Jogar” nos celulares dos participantes.</p>
+  <p>Cada aparelho abre um link. Abra o telão primeiro (no notebook/projetor). Depois o “Jogar” nos celulares dos participantes.</p>
   <div class="cartoes">
-    <a href="/telao" data-v="telao"><span class="i">📺</span><div><b>Telão</b><span>Abra no notebook ou no computador do projetor. Já mostra os QR Codes.</span></div></a>
-    <a href="/controle" data-v="controle"><span class="i">🎮</span><div><b>Controle</b><span>Celular da apresentadora: começar, avançar e ver a resposta certa.</span></div></a>
+    <a href="/telao" data-v="telao"><span class="i">📺</span><div><b>Telão</b><span>Abra no notebook ou no computador do projetor. Já mostra o QR Code para entrar.</span></div></a>
     <a href="/jogar" data-v="jogar"><span class="i">📱</span><div><b>Jogar</b><span>Celular do participante: dados, bonequinho e respostas.</span></div></a>
   </div>
   <p class="nota">Versão online (precisa de internet). No evento sem internet, use a versão do zip no notebook.</p>
@@ -78,7 +77,6 @@ iframe.palco169{position:fixed;left:0;top:0;width:1600px;height:900px;border:0;d
     s.onload = () => {
       const Demo = window.Demo; Demo.auto = false;
       window.__urlJogo = location.origin + '/jogar';
-      window.__ctlUrl = () => location.origin + '/controle';
       $('sim').hidden = false;
       Demo.onBots = (n) => { $('nSim').textContent = n; };
       document.querySelectorAll('#sim button').forEach(b => b.onclick = () => Demo.bots(+b.dataset.q === 115 ? 115 - Demo.nBots() : +b.dataset.q));
@@ -87,6 +85,9 @@ iframe.palco169{position:fixed;left:0;top:0;width:1600px;height:900px;border:0;d
         if (ps[0]) ps[0].innerHTML = '1. Use a <b>internet do celular</b> ou o Wi-Fi';
         const w = d.querySelector('.entrar .wifi'); if (w) w.textContent = 'Versão online: funciona em qualquer rede.'; } catch (e) {} });
       if (!window.Peer) { aviso('Sem internet: os celulares não vão conectar nesta versão online.'); return; }
+const LIVRES = /^\/(time|api\/(join|avatar|answer|me))(\?|$)/;
+      const chaveOk = (u) => { try { return new URL(u, 'http://x').searchParams.get('chave') === String(self.__chaveControle); } catch (e) { return false; } };
+      const permitido = (u) => LIVRES.test(u) || chaveOk(u);
       const enxuga = (c) => {
         if (c.charAt(0) === ':' || c.startsWith('retry')) return null;
         let out = '';
@@ -101,6 +102,7 @@ iframe.palco169{position:fixed;left:0;top:0;width:1600px;height:900px;border:0;d
           if (m.t === 'req') {
             const ja = feitos.get(m.rid); if (ja) { if (ja.r) manda(ja.r); return; }
             const reg = {}; feitos.set(m.rid, reg); if (feitos.size > 300) feitos.delete(feitos.keys().next().value);
+            if (!permitido(String(m.url || '/'))) { reg.r = { t: 'res', rid: m.rid, status: 403, body: '{"erro":"Somente o controle"}' }; manda(reg.r); return; }
             const req = Demo.mkReq(String(m.method || 'GET'), String(m.url || '/')); let st = 200, b = '';
             const res = { socket: req.socket, writeHead(c) { st = c; return res; }, write(c) { b += c; return true; },
               end(c) { if (c) b += c; reg.r = { t: 'res', rid: m.rid, status: st, body: b }; manda(reg.r); } };
@@ -108,6 +110,7 @@ iframe.palco169{position:fixed;left:0;top:0;width:1600px;height:900px;border:0;d
             setTimeout(() => { if (m.body) req._emit('data', String(m.body)); req._emit('end'); }, 0);
           } else if (m.t === 'sub') {
             if (subs.has(m.sid)) return;
+            if (/role=host/.test(String(m.url)) && !chaveOk(String(m.url))) { manda({ t: 'ev', sid: m.sid, chunk: 'event: negado\ndata: {}\n\n' }); return; }
             const req = Demo.mkReq('GET', String(m.url || '/'));
             const res = { socket: req.socket, writeHead() { return res; }, write(c) { const x = enxuga(c); if (x) manda({ t: 'ev', sid: m.sid, chunk: x }); return true; }, end(c) { if (c) res.write(c); } };
             subs.set(m.sid, req); Demo.handle(req, res);

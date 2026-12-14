@@ -1,6 +1,6 @@
 // Simulação do servidor dentro do navegador (o mesmo server.js do jogo, com rede de mentira)
 (function () {
-  const PERG_TXT = "{\n  \"titulo\": \"1\u00ba Evento de Melhoria Cont\u00ednua\",\n  \"subtitulo\": \"Lhg Mining \u00b7 Kaizen e PDCA\",\n  \"tempoLeituraSegundos\": 5,\n  \"tempoRespostaSegundos\": 20,\n  \"quizzes\": [\n    {\n      \"id\": \"quiz1\",\n      \"nome\": \"Quiz 1\",\n      \"perguntas\": [\n        {\n          \"texto\": \"O que \u00e9 desperd\u00edcio em um processo?\",\n          \"opcoes\": [\n            \"Tarefas que demoram a ser realizadas.\",\n            \"Tudo aquilo que n\u00e3o agrega valor ao resultado.\",\n            \"Toda atividade realizada por mais de uma pessoa.\"\n          ],\n          \"correta\": 1\n        },\n        {\n          \"texto\": \"O que significa a sigla PDCA?\",\n          \"opcoes\": [\n            \"Produzir, Desenvolver, Controlar e Avaliar.\",\n            \"Planejar, Decidir, Corrigir e Aprovar.\",\n            \"Planejar, Fazer, Verificar e Agir.\"\n          ],\n          \"correta\": 2\n        },\n        {\n          \"texto\": \"O que \u00e9 desperd\u00edcio de talento?\",\n          \"opcoes\": [\n            \"Capacitar os colaboradores.\",\n            \"N\u00e3o aproveitar as ideias e habilidades dos colaboradores.\",\n            \"Incentivar sugest\u00f5es de melhoria.\"\n          ],\n          \"correta\": 1\n        }\n      ]\n    },\n    {\n      \"id\": \"quiz2\",\n      \"nome\": \"Quiz 2\",\n      \"perguntas\": [\n        {\n          \"texto\": \"Qual \u00e9 o principal objetivo do PDCA?\",\n          \"opcoes\": [\n            \"Aumentar a quantidade de documentos.\",\n            \"Promover a melhoria cont\u00ednua dos processos.\",\n            \"Criar mais atividades para os colaboradores.\"\n          ],\n          \"correta\": 1\n        },\n        {\n          \"texto\": \"Qual atitude ajuda a reduzir desperd\u00edcios?\",\n          \"opcoes\": [\n            \"Identificar problemas e propor melhorias.\",\n            \"Continuar fazendo tudo como sempre foi feito.\",\n            \"Aumentar a quantidade de controles sem avaliar sua necessidade.\"\n          ],\n          \"correta\": 0\n        },\n        {\n          \"texto\": \"Se uma a\u00e7\u00e3o n\u00e3o trouxe o resultado esperado, o que devemos fazer?\",\n          \"opcoes\": [\n            \"Desistir da melhoria.\",\n            \"Ignorar o problema.\",\n            \"Reavaliar as causas e ajustar o plano de a\u00e7\u00e3o.\"\n          ],\n          \"correta\": 2\n        }\n      ]\n    }\n  ]\n}\n";
+  const PERG_TXT = "{\n  \"titulo\": \"1\u00ba Evento de Melhoria Cont\u00ednua\",\n  \"subtitulo\": \"Lhg Mining \u00b7 Kaizen e PDCA\",\n  \"senhaControle\": \"739154\",\n  \"tempoLeituraSegundos\": 5,\n  \"tempoRespostaSegundos\": 20,\n  \"quizzes\": [\n    {\n      \"id\": \"quiz1\",\n      \"nome\": \"Quiz 1\",\n      \"perguntas\": [\n        {\n          \"texto\": \"O que \u00e9 desperd\u00edcio em um processo?\",\n          \"opcoes\": [\n            \"Tarefas que demoram a ser realizadas.\",\n            \"Tudo aquilo que n\u00e3o agrega valor ao resultado.\",\n            \"Toda atividade realizada por mais de uma pessoa.\"\n          ],\n          \"correta\": 1\n        },\n        {\n          \"texto\": \"O que significa a sigla PDCA?\",\n          \"opcoes\": [\n            \"Produzir, Desenvolver, Controlar e Avaliar.\",\n            \"Planejar, Decidir, Corrigir e Aprovar.\",\n            \"Planejar, Fazer, Verificar e Agir.\"\n          ],\n          \"correta\": 2\n        },\n        {\n          \"texto\": \"O que \u00e9 desperd\u00edcio de talento?\",\n          \"opcoes\": [\n            \"Capacitar os colaboradores.\",\n            \"N\u00e3o aproveitar as ideias e habilidades dos colaboradores.\",\n            \"Incentivar sugest\u00f5es de melhoria.\"\n          ],\n          \"correta\": 1\n        }\n      ]\n    },\n    {\n      \"id\": \"quiz2\",\n      \"nome\": \"Quiz 2\",\n      \"perguntas\": [\n        {\n          \"texto\": \"Qual \u00e9 o principal objetivo do PDCA?\",\n          \"opcoes\": [\n            \"Aumentar a quantidade de documentos.\",\n            \"Promover a melhoria cont\u00ednua dos processos.\",\n            \"Criar mais atividades para os colaboradores.\"\n          ],\n          \"correta\": 1\n        },\n        {\n          \"texto\": \"Qual atitude ajuda a reduzir desperd\u00edcios?\",\n          \"opcoes\": [\n            \"Identificar problemas e propor melhorias.\",\n            \"Continuar fazendo tudo como sempre foi feito.\",\n            \"Aumentar a quantidade de controles sem avaliar sua necessidade.\"\n          ],\n          \"correta\": 0\n        },\n        {\n          \"texto\": \"Se uma a\u00e7\u00e3o n\u00e3o trouxe o resultado esperado, o que devemos fazer?\",\n          \"opcoes\": [\n            \"Desistir da melhoria.\",\n            \"Ignorar o problema.\",\n            \"Reavaliar as causas e ajustar o plano de a\u00e7\u00e3o.\"\n          ],\n          \"correta\": 2\n        }\n      ]\n    }\n  ]\n}\n";
   let handler = null;
   const lat = () => 4 + Math.random() * 14;
   function mkReq(method, url) {
@@ -35,7 +35,6 @@ const qrcode = require('./lib/qrcode.js');
 const ROOT = __dirname;
 const PUB = path.join(ROOT, 'public');
 const RES_DIR = path.join(ROOT, 'resultados');
-const HOST_KEY = String(crypto.randomInt(1000, 9999));
 
 // ---------------------------------------------------------------- perguntas
 let banco;
@@ -47,6 +46,8 @@ function carregarPerguntas() {
   }
 }
 carregarPerguntas();
+// senha do controle do apresentador (definida em perguntas.json → "senhaControle")
+const HOST_KEY = banco.senhaControle ? String(banco.senhaControle) : String(crypto.randomInt(100000, 999999));
 const LEITURA_MS = () => (banco.tempoLeituraSegundos ?? 5) * 1000;
 const RESPOSTA_MS = (p) => (p.tempo ?? banco.tempoRespostaSegundos ?? 20) * 1000;
 
@@ -525,8 +526,7 @@ function ouvir(i) {
     console.log('  TELÃO (abra neste computador):  http://localhost' + p + '/telao');
     console.log('  CELULARES entram em:            ' + (u[0] ? u[0].url : '(sem rede! conecte o Wi-Fi/cabo do roteador)'));
     for (const x of u.slice(1)) console.log('                                   ' + x.url + '   (' + x.nome + ')');
-    console.log('  CONTROLE pelo celular: no telão toque em "Controle pelo celular" e leia o QR');
-    console.log('     (ou abra ' + (u[0] ? u[0].url : '') + '/controle?chave=' + HOST_KEY + ')');
+    console.log('  CONTROLE (só a apresentadora): abra ' + (u[0] ? u[0].url : '') + '/controle  ·  senha: ' + HOST_KEY);
     console.log('  Telão em outro computador: ' + (u[0] ? u[0].url : '') + '/telao?chave=' + HOST_KEY);
     console.log('  Resultados são salvos em: ' + RES_DIR);
     console.log('  Para encerrar: feche esta janela (ou Ctrl+C).');
@@ -540,6 +540,7 @@ function ouvir(i) {
 }
 ouvir(0);
 
+    self.__chaveControle = HOST_KEY;
   })(m => MODS[m], proc, '/app');
 
   class ES {
