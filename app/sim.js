@@ -77,6 +77,9 @@ const publico = (p) => ({ id: p.id, nome: p.nome, mat: p.mat, avatar: p.avatar, 
 const hosts = new Set();
 function sse(res, ev, data) { try { res.write('event: ' + ev + '\ndata: ' + JSON.stringify(data) + '\n\n'); } catch (e) {} }
 function paraHosts(ev, data) { for (const r of hosts) sse(r, ev, data); }
+// vários controles podem ficar conectados ao mesmo tempo (celulares da equipe)
+function nControles() { let n = 0; for (const r of hosts) if (r._ctl) n++; return n; }
+function avisarControles() { const d = { n: nControles() }; for (const r of hosts) if (r._ctl) sse(r, 'controles', d); }
 function paraJogador(p, ev, data) { for (const r of p.conns) sse(r, ev, data); }
 function paraTodos(ev, data) { for (const p of G.players.values()) paraJogador(p, ev, data); paraHosts(ev, data); }
 setInterval(() => { const all = [...hosts]; for (const p of G.players.values()) all.push(...p.conns); for (const r of all) { try { r.write(': ping ' + now() + '\n\n'); } catch (e) {} } }, 15000);
@@ -107,7 +110,7 @@ function estadoParaJogador(p) {
 function estadoParaHost() {
   const base = { phase: G.phase, gameId: G.gameId, titulo: banco.titulo, subtitulo: banco.subtitulo, quizNome: G.quizNome,
     quizzes: banco.quizzes.map(q => ({ id: q.id, nome: q.nome, n: q.perguntas.length })), urls: urlsLocais(), port: PORT, chave: HOST_KEY,
-    serverNow: now(), ...listaJogadores() };
+    serverNow: now(), controles: nControles(), ...listaJogadores() };
   if (G.phase === 'question') { base.q = { ...perguntaPublica(), correta: G.perguntas[G.idx].correta }; base.respondidas = contarRespostas(); }
   if (G.phase === 'reveal') base.reveal = G.lastReveal;
   if (G.phase === 'ranking') base.ranking = rankingPayload();
@@ -438,8 +441,10 @@ const server = http.createServer(async (req, res) => {
         res.write('retry: 1500\n\n');
         if (url.searchParams.get('role') === 'host') {
           if (!hostAutorizado(req, url)) { sse(res, 'negado', {}); return res.end(); }
+          if (url.searchParams.get('ctl')) { res._ctl = true; }
           hosts.add(res); sse(res, 'state', estadoParaHost());
-          req.on('close', () => hosts.delete(res));
+          if (res._ctl) avisarControles();
+          req.on('close', () => { hosts.delete(res); if (res._ctl) avisarControles(); });
           return;
         }
         const p = G.players.get(url.searchParams.get('id'));
@@ -484,6 +489,10 @@ const server = http.createServer(async (req, res) => {
       if (rota.startsWith('/api/host/')) {
         if (!hostAutorizado(req, url)) return json(res, 403, { erro: 'Somente no computador do telão' });
         const acao = rota.slice(10);
+        // Com vários controles, um toque atrasado (feito vendo uma fase que já passou) é ignorado,
+        // para dois toques quase juntos em "Próxima" não pularem uma pergunta.
+        if (body.de && (body.de !== G.phase || (body.idx != null && body.idx !== G.idx)))
+          return json(res, 200, { ok: true, ignorado: true });
         if (acao === 'start') iniciarJogo(Array.isArray(body.quizzes) ? body.quizzes : [body.quizzes]);
         else if (acao === 'next') { if (G.phase === 'reveal') mostrarRanking(); else if (G.phase === 'ranking') proximaPergunta(); }
         else if (acao === 'skip') { if (G.phase === 'question') revelar(); }

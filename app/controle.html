@@ -62,6 +62,7 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
 .senha input{width:100%;font:inherit;font-size:28px;letter-spacing:.3em;text-align:center;padding:14px;margin:16px 0 6px;border-radius:14px;border:2px solid var(--p3);background:var(--k);color:#fff;outline:none}
 .senha input:focus{border-color:var(--l)}
 .senha .erro{color:#FF7A7A;font-weight:700;min-height:22px;margin-bottom:10px}
+.ctl{margin:10px 2px 0;font-size:13px;opacity:.75;text-align:center}
 .negado{padding:30px 20px;text-align:center;font-size:17px;line-height:1.5}
 </style>
 </head>
@@ -87,6 +88,7 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     <div class="num"><b id="nOn">0</b><span>no jogo agora</span></div>
     <div class="num"><b id="nResp">–</b><span id="nRespTxt">responderam</span></div>
   </div>
+  <p class="ctl" id="nCtl" hidden></p>
 </main>
 <div class="acoes" id="acoes">
   <button class="btn" id="bMain" type="button" disabled>…</button>
@@ -114,8 +116,13 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
   async function acao(nome, body){
     if (navigator.vibrate) navigator.vibrate(25);
     const r = await fetch('/api/host/' + nome + '?chave=' + encodeURIComponent(chave), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}).catch(() => null);
-    if (!r || !r.ok) aviso('Não consegui falar com o notebook. Confira o Wi-Fi.');
+    if (!r || !r.ok) return aviso('Não consegui falar com o notebook. Confira o Wi-Fi.');
+    const d = await r.json().catch(() => ({}));
+    if (d && d.ignorado) aviso('Outro controle já fez isso. A tela foi atualizada.');
   }
+  // fase e pergunta que este controle estava vendo: se outro controle já avançou, o toque é ignorado
+  function onde(){ const i = fase === 'question' && q ? q.idx : fase === 'reveal' && rev ? rev.idx : fase === 'ranking' && rk ? rk.idx : undefined; return {de: fase, idx: i}; }
+  function desenharControles(n){ const el = $('nCtl'); if (!el) return; el.hidden = !(n > 1); el.textContent = '🎮 ' + n + ' controles conectados · os botões valem para todos'; }
   function aviso(t){ $('sub').textContent = t; }
   function confirma(txt){ return new Promise(ok => { $('mTxt').textContent = txt; $('modal').classList.add('on'); $('mSim').onclick = () => { $('modal').classList.remove('on'); ok(true); }; $('mNao').onclick = () => { $('modal').classList.remove('on'); ok(false); }; }); }
 
@@ -143,7 +150,7 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
       $('fase').textContent = 'Pergunta ' + (q.idx + 1) + ' de ' + q.total;
       $('titulo').textContent = q.texto;
       const L = ['▲', '◆', '●', '■'];
-      $('extra').innerHTML = '<div class="certa">✔<div><small>RESPOSTA CERTA (só você vê)</small>' + L[q.correta] + ' ' + Q.esc(q.opcoes[q.correta]) + '</div></div>';
+      $('extra').innerHTML = '<div class="certa">✔<div><small>RESPOSTA CERTA (só no controle)</small>' + L[q.correta] + ' ' + Q.esc(q.opcoes[q.correta]) + '</div></div>';
       $('barra').hidden = false;
       bm.textContent = '⏹ Encerrar o tempo agora';
       const loop = () => {
@@ -176,22 +183,24 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
   function respondidas(c){ cont = c; $('nResp').textContent = c.n + '/' + c.de; $('nRespTxt').textContent = 'responderam'; }
 
   $('bMain').onclick = async () => {
-    if (fase === 'lobby') { if (S && !S.online && !(await confirma('Ninguém conectado ainda. Começar mesmo assim?'))) return; acao('start', {quizzes: quizSel}); }
-    else if (fase === 'question') { if (await confirma('Encerrar o tempo desta pergunta agora?')) acao('skip'); }
-    else if (fase === 'reveal') acao('next');
-    else if (fase === 'ranking') acao(rk && rk.ultima ? 'final' : 'next');
-    else if (fase === 'final') acao('lobby', {limpar: false});
+    const w = onde();
+    if (fase === 'lobby') { if (S && !S.online && !(await confirma('Ninguém conectado ainda. Começar mesmo assim?'))) return; acao('start', {quizzes: quizSel, ...w}); }
+    else if (fase === 'question') { if (await confirma('Encerrar o tempo desta pergunta agora?')) acao('skip', w); }
+    else if (fase === 'reveal') acao('next', w);
+    else if (fase === 'ranking') acao(rk && rk.ultima ? 'final' : 'next', w);
+    else if (fase === 'final') acao('lobby', {limpar: false, ...w});
   };
   $('bInicio').onclick = async () => { if (await confirma('Voltar à sala de espera? A rodada atual termina (o resultado já está salvo).')) acao('lobby', {limpar: false}); };
   $('bLimpar').onclick = async () => { if (await confirma('Remover TODOS os jogadores? Use só ao trocar de turma.')) acao('lobby', {limpar: true}); };
 
   function conectar(){
-    const es = new EventSource('/events?role=host&chave=' + encodeURIComponent(chave));
+    const es = new EventSource('/events?role=host&ctl=1&chave=' + encodeURIComponent(chave));
     es.onopen = () => $('dot').classList.remove('off');
     es.onerror = () => $('dot').classList.add('off');
     es.addEventListener('negado', () => { es.close(); try { localStorage.removeItem(LSC); } catch (e) {} chave = ''; pedirSenha('Senha incorreta. Tente de novo.'); });
     es.addEventListener('state', () => { try { if (chave) localStorage.setItem(LSC, chave); } catch (e) {} }, { once: true });
-    es.addEventListener('state', e => { S = JSON.parse(e.data); fase = S.phase; if (S.q) { q = S.q; respondidas(S.respondidas || {n: 0, de: 0}); } rev = S.reveal || rev; rk = S.ranking || rk; desenhar(); });
+    es.addEventListener('controles', e => desenharControles(JSON.parse(e.data).n));
+    es.addEventListener('state', e => { S = JSON.parse(e.data); desenharControles(S.controles); fase = S.phase; if (S.q) { q = S.q; respondidas(S.respondidas || {n: 0, de: 0}); } rev = S.reveal || rev; rk = S.ranking || rk; desenhar(); });
     es.addEventListener('players', e => { const d = JSON.parse(e.data); if (S) Object.assign(S, d); $('nOn').textContent = d.online; });
     es.addEventListener('question', e => { q = JSON.parse(e.data); fase = 'question'; respondidas(q.respondidas || {n: 0, de: S ? S.online : 0}); desenhar(); if (navigator.vibrate) navigator.vibrate(40); });
     es.addEventListener('answered', e => respondidas(JSON.parse(e.data)));
