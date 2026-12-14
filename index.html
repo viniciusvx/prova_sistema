@@ -9,9 +9,10 @@
 :root{--l:#F26522;--v:#D7261E;--k:#0B0B0C;--p2:#1C1C1F;--p3:#2A2A2E;--t2:#B4B4BB}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%;background:var(--k);color:#fff;font:16px/1.5 "Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.5 "Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 iframe.cheio{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+iframe.palco169{position:fixed;left:0;top:0;width:1600px;height:900px;border:0;display:block;transform-origin:0 0;background:#0B0B0C}
 #escolha{height:100%;overflow:auto;padding:24px 18px;display:flex;flex-direction:column;align-items:center;gap:14px}
 #escolha h1{font-size:30px;line-height:1.1;margin:10px 0 0;font-weight:900;text-align:center}#escolha h1 span{color:var(--l)}
 #escolha p{color:var(--t2);margin:0;text-align:center;max-width:560px}
@@ -52,6 +53,19 @@ iframe.cheio{position:fixed;inset:0;width:100%;height:100%;border:0;display:bloc
   const aviso = (t) => { $('aviso').textContent = t; $('aviso').hidden = !t; };
   const parseBlocos = (txt, cb) => { for (const b of txt.split('\n\n')) { const ev = (b.match(/^event: (.*)$/m) || [])[1], d = (b.match(/^data: (.*)$/m) || [])[1]; if (ev) cb(ev, d); } };
   const abrir = (arq) => { const f = document.createElement('iframe'); f.className = 'cheio'; f.title = arq; f.src = arq; document.body.appendChild(f); };
+  // o telão é desenhado em 16:9 (1600x900) e escalado para caber em qualquer tela, sem distorcer
+  const abrirTelao = (arq) => {
+    const f = document.createElement('iframe'); f.className = 'palco169'; f.title = 'Telão'; f.allow = 'fullscreen; autoplay'; f.src = arq; document.body.appendChild(f);
+    const toque = matchMedia('(pointer:coarse)').matches;
+    const fit = () => {
+      const W = innerWidth, H = innerHeight;
+      if (toque && H > W) { // celular em pé: gira o telão para ocupar a tela toda
+        const k = Math.min(H / 1600, W / 900);
+        f.style.transform = 'translate(' + (W / 2) + 'px,' + (H / 2) + 'px) rotate(90deg) scale(' + k + ') translate(-800px,-450px)';
+      } else { const k = Math.min(W / 1600, H / 900); f.style.transform = 'translate(' + ((W - 1600 * k) / 2) + 'px,' + ((H - 900 * k) / 2) + 'px) scale(' + k + ')'; }
+    };
+    addEventListener('resize', fit); fit(); return f;
+  };
   const ICE = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
   const PS = new URLSearchParams(location.search).get('ps'); // só para testes locais
   if (PS) Object.assign(ICE, { host: PS.split(':')[0], port: +PS.split(':')[1], path: '/', secure: false });
@@ -68,8 +82,7 @@ iframe.cheio{position:fixed;inset:0;width:100%;height:100%;border:0;display:bloc
       $('sim').hidden = false;
       Demo.onBots = (n) => { $('nSim').textContent = n; };
       document.querySelectorAll('#sim button').forEach(b => b.onclick = () => Demo.bots(+b.dataset.q === 115 ? 115 - Demo.nBots() : +b.dataset.q));
-      abrir(VISTAS.telao);
-      const fr = document.querySelector('iframe.cheio');
+      const fr = abrirTelao(VISTAS.telao);
       fr.addEventListener('load', () => { try { const d = fr.contentDocument, ps = d.querySelectorAll('.entrar .passo');
         if (ps[0]) ps[0].innerHTML = '1. Use a <b>internet do celular</b> ou o Wi-Fi';
         const w = d.querySelector('.entrar .wifi'); if (w) w.textContent = 'Versão online: funciona em qualquer rede.'; } catch (e) {} });

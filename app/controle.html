@@ -48,9 +48,15 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
 .btn.sec{background:var(--p3);color:#fff;box-shadow:0 5px 0 #000;font-size:17px;padding:15px}
 .btn.perigo{background:#3A1010;color:#FFC9C9;box-shadow:0 5px 0 #000;font-size:17px;padding:15px}
 .linha{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (min-width:640px){
+  body{background:radial-gradient(ellipse at 50% -10%,rgba(242,101,34,.22),transparent 55%),var(--k)}
+  .top{padding-left:max(16px,calc(50% - 260px));padding-right:max(16px,calc(50% - 260px))}
+  main,.acoes{width:100%;max-width:520px;margin-left:auto;margin-right:auto}
+  main{padding-top:24px}
+}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:flex-end;z-index:9}
 .modal.on{display:flex}
-.modal div{background:var(--p2);width:100%;border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:12px}
+.modal div{background:var(--p2);width:100%;max-width:520px;margin:0 auto;border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:12px}
 .modal p{margin:0;font-size:18px;font-weight:800}
 .negado{padding:30px 20px;text-align:center;font-size:17px;line-height:1.5}
 </style>

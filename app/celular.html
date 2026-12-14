@@ -167,6 +167,18 @@ input.ruim{border-color:#E21B3C;animation:treme .35s}
 .meu.cai{border-color:#FF6B6B;background:linear-gradient(135deg,#3A1010,#1C1C1F);animation:sobe .6s .5s ease backwards,treme2 .5s 1.6s}
 .meu.sobe{border-color:#4ADE80;box-shadow:0 0 22px rgba(74,222,128,.35)}
 .final .trofeu{font-size:90px;animation:carimbo .7s cubic-bezier(.2,1.6,.4,1)}
+/* telas largas (PC/tablet): coluna central como um celular */
+@media (min-width:640px){
+  body{background:radial-gradient(ellipse at 50% -10%,rgba(242,101,34,.22),transparent 55%),var(--k)}
+  .top{padding-left:max(14px,calc(50% - 260px));padding-right:max(14px,calc(50% - 260px))}
+  main{width:100%;max-width:520px;margin:0 auto}
+  .tela{padding-top:24px}
+  .res{margin:0;border-radius:24px;min-height:560px}
+  .palco{margin:0 0 6px;border-radius:20px}
+  .abas{margin:0;padding-left:0;padding-right:0}
+  .rodape{background:linear-gradient(transparent,var(--k) 30%)}
+}
+@media (min-width:640px) and (min-height:900px){ .tela{padding-top:40px} }
 canvas#confete{position:fixed;inset:0;pointer-events:none;z-index:50}
 .aviso{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:#E21B3C;color:#fff;font-weight:800;padding:12px 14px;border-radius:12px;z-index:60;display:none;text-align:center}
 .aviso.on{display:block}

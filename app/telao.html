@@ -23,6 +23,7 @@ h1 span{color:var(--laranja)}
 .lob{display:grid;grid-template-columns:minmax(0,1fr) 30vw;gap:3vw;flex:1;min-height:0;margin-top:2.4vh}
 .entrar{background:#fff;color:#111;border-radius:2vw;padding:2.2vw;display:flex;flex-direction:column;align-items:center;gap:1vh;align-self:start;box-shadow:0 2vh 6vh rgba(0,0,0,.5)}
 .entrar .passo{font-size:1.25vw;font-weight:700;color:#52525B;text-align:center}
+.entrar .url.longa{font-size:1.25vw;letter-spacing:0}
 .entrar .url{font-size:2.3vw;font-weight:900;letter-spacing:-.01em;text-align:center;word-break:break-all;color:#111}
 .entrar img{width:15vw;height:15vw;image-rendering:pixelated}
 .entrar.duplo img#qr{width:11vw;height:11vw}
@@ -362,6 +363,7 @@ function desenharUrls(){
   const us = window.__urlJogo ? [{url: window.__urlJogo, nome: 'teste online'}] : (S.urls || []);
   if (!urlAtual || !us.find(u => u.url === urlAtual)) urlAtual = us[0] ? us[0].url : null;
   $('url').textContent = urlAtual ? urlAtual.replace(/^https?:\/\//, '') : 'Sem rede! Conecte o computador ao roteador';
+  $('url').classList.toggle('longa', $('url').textContent.length > 26);
   if (urlAtual && S.chave && !ctlOculto) { $('qrCtlMini').src = qrSrc(urlCtl()); $('ctlMini').hidden = fase !== 'lobby'; } else $('ctlMini').hidden = true;
   if (urlAtual) $('qr').src = qrSrc(urlAtual); else $('qr').removeAttribute('src');
   $('urlSel').hidden = us.length < 2;
