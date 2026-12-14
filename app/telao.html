@@ -25,6 +25,16 @@ h1 span{color:var(--laranja)}
 .entrar .passo{font-size:1.25vw;font-weight:700;color:#52525B;text-align:center}
 .entrar .url{font-size:2.3vw;font-weight:900;letter-spacing:-.01em;text-align:center;word-break:break-all;color:#111}
 .entrar img{width:15vw;height:15vw;image-rendering:pixelated}
+.entrar.duplo img#qr{width:11vw;height:11vw}
+.entrar.duplo .wifi{display:none}
+.entrar.duplo .ctlmini{padding-top:.8vh}
+.entrar.duplo .ctlmini img{width:5vw;height:5vw}
+.entrar.duplo{gap:.6vh;padding:1.8vw}
+.b{white-space:nowrap}
+.ctrl .g{gap:.5vw}
+.ctlmini.online b{color:#1368CE}
+.net{display:inline-flex;align-items:center;gap:.4vw;font-size:1vw;font-weight:800;padding:.3vw .8vw;border-radius:99px;background:var(--p3);color:var(--txt2)}
+.net.on{background:rgba(19,104,206,.25);color:#8EC5FF}
 .ctlmini{display:flex;align-items:center;gap:.9vw;border-top:2px dashed #E4E4E7;padding-top:1.2vh;margin-top:.4vh;width:100%;text-align:left}
 .ctlmini img{width:6.2vw;height:6.2vw}
 .ctlmini b{display:block;font-size:1.05vw;color:#111}.ctlmini span{font-size:.85vw;color:#71717A}
@@ -53,7 +63,7 @@ h1 span{color:var(--laranja)}
 /* ---------- controles ---------- */
 .ctrl{position:fixed;left:0;right:0;bottom:0;height:9vh;display:flex;align-items:center;justify-content:space-between;padding:0 3vw;background:linear-gradient(transparent,rgba(0,0,0,.75) 40%);z-index:20}
 .ctrl .g{display:flex;gap:.7vw;align-items:center}
-.b{font:inherit;font-weight:800;font-size:1.25vw;border:0;border-radius:.8vw;padding:.9vw 1.6vw;cursor:pointer;background:var(--p3);color:#fff;display:inline-flex;align-items:center;gap:.5vw}
+.b{font:inherit;font-weight:800;font-size:1.1vw;border:0;border-radius:.8vw;padding:.8vw 1.2vw;cursor:pointer;background:var(--p3);color:#fff;display:inline-flex;align-items:center;gap:.5vw}
 .b.pri{background:var(--laranja);color:#111;font-size:1.5vw;padding:1vw 2.4vw;box-shadow:0 .5vh 0 #A9400F}
 .b.pri:active{transform:translateY(.4vh);box-shadow:none}
 .b:disabled{opacity:.4;cursor:default}
@@ -206,6 +216,7 @@ canvas#confete{position:fixed;inset:0;pointer-events:none;z-index:30}
       <img id="qr" alt="QR Code para entrar no jogo">
       <select id="urlSel" hidden aria-label="Endereço de rede"></select>
       <div class="wifi">Desligue os dados móveis se a página não abrir.</div>
+      <div class="ctlmini online" id="onRow" hidden><img id="qrOn" alt="QR Code online"><div><b>🌐 Sem Wi-Fi? Entre pela internet</b><span>quiz-kaizen.vercel.app/jogar</span></div></div>
       <div class="ctlmini" id="ctlMini" hidden><img id="qrCtlMini" alt="QR Code do controle"><div><b>🎮 Controle do apresentador</b><span>Só para quem vai apresentar</span></div><button type="button" id="ctlMiniX" aria-label="Ocultar">✕</button></div>
     </div>
   </div>
@@ -251,7 +262,7 @@ canvas#confete{position:fixed;inset:0;pointer-events:none;z-index:30}
 </section>
 
 <div class="ctrl">
-  <div class="g"><button class="b" id="bMenu" title="Voltar à tela de entrada">⟲ Início</button><button class="b" id="bFull" title="Tela cheia (F)">⛶ Tela cheia</button><button class="b" id="bSom" title="Som (M)">🔊 Som</button><button class="b" id="bCtl" title="Controlar pelo celular">📱 Controle</button><span class="info" id="info"></span></div>
+  <div class="g"><button class="b" id="bMenu" title="Voltar à tela de entrada">⟲ Início</button><button class="b" id="bFull" title="Tela cheia (F)">⛶ Tela cheia</button><button class="b" id="bSom" title="Som (M)">🔊 Som</button><button class="b" id="bCtl" title="Controlar pelo celular">📱 Controle</button><span class="info" id="info"></span><span class="net" id="net" hidden>📶 rede local</span></div>
   <div class="g"><button class="b" id="bCsv" hidden>⬇ Resultados (Excel)</button><button class="b" id="bPular" hidden>Encerrar tempo</button><button class="b pri" id="bProx">Começar ▶ <small>espaço</small></button></div>
 </div>
 <div class="mctl" id="mctl"><div><h3>📱 Controle pelo celular</h3><p>Conecte o celular no <b>Wi-Fi do evento</b> e leia o QR Code. Ele vira um controle remoto: começar, avançar, encerrar o tempo e ver a resposta certa.</p><img id="qrCtl" alt="QR Code do controle"><div class="u" id="urlCtl"></div><p class="obs">Só quem tem este QR controla o jogo. Não mostre para a plateia.</p><button class="b pri" id="bCtlX">Fechar</button></div></div>
@@ -587,6 +598,72 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('pointerdown', () => { Som.iniciar(); if (fase === 'lobby' && Som.ligado) Som.tocar('lobby'); }, {once: true});
 window.addEventListener('resize', () => { if (fase === 'ranking' && ultimoRanking) mostrarRanking(ultimoRanking, true); if (fase === 'lobby') desenharJogadores(); });
 
+
+/* ===================== PONTE ONLINE (opcional) =====================
+   Se este computador tiver internet, quem abrir quiz-kaizen.vercel.app/jogar (4G ou outra rede)
+   entra NA MESMA partida: o telão repassa as mensagens para o servidor local.
+   Sem internet, nada muda: o jogo continua pela rede local. */
+(function ponteOnline(){
+  if (window.Demo) return; // versões de teste já têm a sua própria conexão
+  const ID = 'lhg-quiz-kaizen-telao-2026', URL_ON = 'https://quiz-kaizen.vercel.app';
+  const EVENTOS = ['state', 'question', 'reveal', 'ranking', 'final', 'kicked', 'players', 'answered', 'negado'];
+  const LIVRES = /^\/(time|api\/(join|avatar|answer|me))(\?|$)/;
+  const net = $('net'); net.hidden = false;
+  const marca = (on) => {
+    net.classList.toggle('on', on); net.textContent = on ? '🌐 online + local' : '📶 rede local';
+    $('onRow').hidden = !on; document.querySelector('.entrar').classList.toggle('duplo', on);
+    if (on) $('qrOn').src = qrSrc(URL_ON + '/jogar');
+  };
+  marca(false);
+  const sc = document.createElement('script'); sc.src = '/peerjs.min.js'; sc.onload = ligar; document.head.appendChild(sc);
+  const chaveOk = (u) => { try { return new URL(u, location.href).searchParams.get('chave') === (S && S.chave); } catch (e) { return false; } };
+  function atender(conn) {
+    const subs = new Map(), feitos = new Map();
+    const manda = (m) => { try { if (conn.open) conn.send(m); } catch (e) {} };
+    conn.on('data', async (m) => {
+      if (!m || typeof m !== 'object') return;
+      const url = String(m.url || '/');
+      if (m.t === 'req') {
+        const ja = feitos.get(m.rid); if (ja) { if (ja.r) manda(ja.r); return; }
+        const reg = {}; feitos.set(m.rid, reg); if (feitos.size > 300) feitos.delete(feitos.keys().next().value);
+        let r;
+        if (!LIVRES.test(url) && !chaveOk(url)) r = { t: 'res', rid: m.rid, status: 403, body: '{"erro":"Somente o controle"}' };
+        else {
+          try {
+            const post = String(m.method).toUpperCase() === 'POST';
+            const resp = await fetch(url, { method: post ? 'POST' : 'GET', headers: post ? { 'Content-Type': 'application/json' } : {}, body: post ? String(m.body || '{}') : undefined, cache: 'no-store' });
+            r = { t: 'res', rid: m.rid, status: resp.status, body: await resp.text() };
+          } catch (e) { r = { t: 'res', rid: m.rid, status: 502, body: '{"erro":"servidor local fora do ar"}' }; }
+        }
+        reg.r = r; manda(r);
+      } else if (m.t === 'sub') {
+        if (subs.has(m.sid)) return;
+        const host = /role=host/.test(url);
+        if (!/^\/events\?/.test(url) || (host && !chaveOk(url))) { manda({ t: 'ev', sid: m.sid, chunk: 'event: ' + (host ? 'negado' : 'kicked') + '\ndata: {}\n\n' }); return; }
+        const es = new EventSource(url); subs.set(m.sid, es);
+        for (const ev of EVENTOS) es.addEventListener(ev, (e) => {
+          let d = e.data;
+          if (host && (ev === 'state' || ev === 'players')) { try { const j = JSON.parse(d); j.players = []; d = JSON.stringify(j); } catch (x) {} }
+          manda({ t: 'ev', sid: m.sid, chunk: 'event: ' + ev + '\ndata: ' + d + '\n\n' });
+        });
+      } else if (m.t === 'unsub') { const es = subs.get(m.sid); if (es) { es.close(); subs.delete(m.sid); } }
+    });
+    conn.on('close', () => { for (const es of subs.values()) es.close(); subs.clear(); });
+  }
+  let peer = null;
+  function ligar() {
+    if (!window.Peer) return;
+    const opc = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
+    const PS = new URLSearchParams(location.search).get('ps'); if (PS) Object.assign(opc, { host: PS.split(':')[0], port: +PS.split(':')[1], path: '/', secure: false });
+    try { peer = new Peer(ID, opc); } catch (e) { return setTimeout(ligar, 30000); }
+    peer.on('open', () => marca(true));
+    peer.on('connection', atender);
+    peer.on('disconnected', () => { marca(false); setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 5000); });
+    peer.on('error', (e) => {
+      if (['network', 'server-error', 'socket-error', 'socket-closed', 'unavailable-id'].includes(e.type)) { marca(false); try { peer.destroy(); } catch (x) {} setTimeout(ligar, e.type === 'unavailable-id' ? 15000 : 30000); }
+    });
+  }
+})();
 Q.sincronizar(6).then(conectar);
 })();
 </script>
