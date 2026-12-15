@@ -170,9 +170,21 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     const iT = cab.findIndex(c => /^TOTAL de pontos/.test(c)), iA = cab.findIndex(c => /^Total de acertos/.test(c));
     const out = quizzes.map((q, k) => { const ip = cab.indexOf(q + ' · pontos'), ia = cab.indexOf(q + ' · acertos');
       const js = dados.filter(r => nInt(r[ip]) !== null).map(r => ({n: r[1], m: r[2], p: nInt(r[ip]), a: nInt(r[ia]) || 0})).sort((x, y) => y.p - x.p || y.a - x.a);
-      return {t: 'Rodada ' + (k + 1), sub: q, js}; });
+      return {t: q, sub: q + ' · completo', js}; });
     if (iT >= 0) out.push({t: 'Geral', sub: quizzes.join(' + '), js: dados.map(r => ({n: r[1], m: r[2], p: nInt(r[iT]) || 0, a: nInt(r[iA]) || 0}))});
     return out;
+  }
+  // rodada que ficou no meio (ex.: internet caiu): usa os pontos REAIS das perguntas já feitas, marcada como parcial
+  function rodadaParcial(t, nome){
+    const rows = lerCSV(t), cab = rows[0] || [], dados = rows.slice(1).filter(r => (r[1] || '').trim());
+    const iP = cab.indexOf('Pontos'), iA = cab.indexOf('Acertos'); if (iP < 0) return null;
+    const cols = cab.map((c, i) => /^P\d+ resposta$/.test(c) ? i : -1).filter(i => i >= 0);
+    const feitas = cols.filter(i => dados.some(r => (r[i] || '').trim())).length;
+    if (!feitas || feitas >= cols.length) return null;
+    // PROJEÇÃO pedida pela organização: mantém o desempenho das perguntas feitas nas que faltaram (× total/feitas)
+    const k = cols.length / feitas;
+    const js = dados.map(r => ({n: r[1], m: r[2], p: Math.round((nInt(r[iP]) || 0) * k), a: Math.round((nInt(r[iA]) || 0) * k)})).sort((x, y) => y.p - x.p || y.a - x.a);
+    return {t: nome, sub: nome + ' · baseado na ' + feitas + 'ª pergunta', js, parcial: true, feitas, de: cols.length};
   }
   function desenharImg(L){
     const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
@@ -182,7 +194,7 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, '#F26522'); g.addColorStop(1, '#D7261E'); x.fillStyle = g; x.fillRect(0, 0, W, 10);
     x.textBaseline = 'alphabetic'; x.fillStyle = '#F26522'; x.font = F(800, 24);
     const ev = '1º EVENTO DE MELHORIA CONTÍNUA · LHG MINING'; let px = 70; for (const ch of ev) { x.fillText(ch, px, 96); px += x.measureText(ch).width + 4; }
-    const a = L.t === 'Geral' ? 'Ranking ' : 'Ranking da ', b = L.t === 'Geral' ? 'geral' : L.t.toLowerCase();
+    const a = L.t === 'Geral' ? 'Ranking ' : /^Rodada/.test(L.t) ? 'Ranking da ' : 'Ranking do ', b = L.t === 'Geral' ? 'geral' : /^Rodada/.test(L.t) ? L.t.toLowerCase() : L.t;
     x.font = F(900, 96); x.fillStyle = '#fff'; x.fillText(a, 70, 205); const wa = x.measureText(a).width; x.fillStyle = '#F26522'; x.fillText(b, 70 + wa, 205);
     x.font = F(400, 28); x.fillStyle = 'rgba(255,255,255,.7)'; x.fillText(L.sub + ' · ' + L.js.length + ' participantes', 70, 250);
     const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
@@ -210,7 +222,24 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     let t = '';
     try { const r = await fetch('/resultados.csv?geral=1&chave=' + encodeURIComponent(chave)); if (!r.ok) throw 0; t = await r.text(); }
     catch (e) { box.innerHTML = '<p class="imgsDica">Não consegui falar com o telão. Confira a conexão e tente de novo.</p>'; return; }
-    const listas = montarListas(t);
+    let listas = montarListas(t);
+    // rodada em andamento (não chegou ao pódio): soma com os pontos reais já feitos, marcada como parcial
+    try {
+      const nomeAt = S && S.quizNome, ja = listas.some(l => l.t === nomeAt);
+      if (nomeAt && !ja && S.phase && S.phase !== 'lobby' && S.phase !== 'final' && S.phase !== 'geral') {
+        const r2 = await fetch('/resultados.csv?chave=' + encodeURIComponent(chave));
+        const P = r2.ok ? rodadaParcial(await r2.text(), nomeAt) : null;
+        if (P && P.js.length) {
+          const G0 = listas.find(l => l.t === 'Geral'), comp = listas.filter(l => l.t !== 'Geral');
+          const tot = new Map();
+          const soma = (j) => { const k = j.m + '|' + j.n; const o = tot.get(k) || {n: j.n, m: j.m, p: 0, a: 0}; o.p += j.p; o.a += j.a; tot.set(k, o); };
+          comp.forEach(l => l.js.forEach(soma)); P.js.forEach(soma);
+          if (G0) G0.js.forEach(j => { const k = j.m + '|' + j.n; if (!tot.has(k)) tot.set(k, {n: j.n, m: j.m, p: 0, a: 0}); });
+          const geral = {t: 'Geral', sub: [P.t].concat(comp.map(l => l.t)).sort().join(' + '), js: [...tot.values()].sort((x, y) => y.p - x.p || y.a - x.a)};
+          listas = comp.concat([P]).sort((x, y) => x.t.localeCompare(y.t)).concat([geral]);
+        }
+      }
+    } catch (e) {}
     if (!listas.length || !listas.some(l => l.js.length)) { box.innerHTML = '<p class="imgsDica">Ainda não há rodada terminada para montar o ranking.</p>'; return; }
     box.innerHTML = '';
     listas.forEach(L => {
@@ -332,7 +361,7 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     es.onopen = () => $('dot').classList.remove('off');
     es.onerror = () => $('dot').classList.add('off');
     es.addEventListener('negado', () => { es.close(); try { localStorage.removeItem(LSC); } catch (e) {} chave = ''; pedirSenha('Senha incorreta. Tente de novo.'); });
-    es.addEventListener('state', () => { try { if (chave) localStorage.setItem(LSC, chave); } catch (e) {} if (MODO_RK) { document.documentElement.classList.add('modoRk'); imagensRankings(); } }, { once: true });
+    es.addEventListener('state', () => { try { if (chave) localStorage.setItem(LSC, chave); } catch (e) {} if (MODO_RK) { document.documentElement.classList.add('modoRk'); setTimeout(imagensRankings, 300); } }, { once: true });
     es.addEventListener('controles', e => desenharControles(JSON.parse(e.data).n));
     es.addEventListener('state', e => { S = JSON.parse(e.data); desenharControles(S.controles); fase = S.phase; if (S.q) { q = S.q; respondidas(S.respondidas || {n: 0, de: 0}); } rev = S.reveal || rev; rk = S.ranking || rk; desenhar(); });
     es.addEventListener('players', e => { const d = JSON.parse(e.data); if (S) Object.assign(S, d); $('nOn').textContent = d.online; });
