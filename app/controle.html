@@ -62,6 +62,7 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
 .senha input{width:100%;font:inherit;font-size:28px;letter-spacing:.3em;text-align:center;padding:14px;margin:16px 0 6px;border-radius:14px;border:2px solid var(--p3);background:var(--k);color:#fff;outline:none}
 .senha input:focus{border-color:var(--l)}
 .senha .erro{color:#FF7A7A;font-weight:700;min-height:22px;margin-bottom:10px}
+.rk3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.rk3 button:disabled{opacity:.35}
 .ctl{margin:10px 2px 0;font-size:13px;opacity:.75;text-align:center}
 .negado{padding:30px 20px;text-align:center;font-size:17px;line-height:1.5}
 </style>
@@ -122,6 +123,19 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
   }
   // fase e pergunta que este controle estava vendo: se outro controle já avançou, o toque é ignorado
   function onde(){ const i = fase === 'question' && q ? q.idx : fase === 'reveal' && rev ? rev.idx : fase === 'ranking' && rk ? rk.idx : undefined; return {de: fase, idx: i}; }
+  // botões para mostrar no telão o ranking geral ou o de cada rodada (os pontos nunca se perdem)
+  // Botões fixos: Rodada 1 · Rodada 2 · Geral (rodada ainda não jogada fica apagada).
+  // feitas ausente = telão com versão anterior (sessão já aberta): só o Geral, que ele já sabe mostrar.
+  function linhaRankings(feitas, vendo, temRodadas){
+    if (!(feitas && feitas.length) && !temRodadas) return;
+    const novo = !!(feitas && feitas.length), quizzes = (S && S.quizzes) || [];
+    const bts = (novo ? quizzes.map((z, i) => { const r = feitas.find(x => x.id === z.id); return {k: z.id, t: '🏅 Rodada ' + (i + 1), ok: !!r}; }) : [])
+      .concat([{k: '', t: '🏆 Geral', ok: true}]);
+    $('extra').insertAdjacentHTML('beforeend', '<div class="rodadas rk3" id="rkRow">' + bts.map(b => '<button type="button" data-rk="' + Q.esc(b.k) + '"' + (b.ok ? '' : ' disabled title="Ainda não jogada"') + ' aria-pressed="' + ((vendo === 'geral' && !b.k) || (!!vendo && vendo !== 'geral' && b.k === vendo)) + '">' + b.t + '</button>').join('') + '</div>');
+    $('rkRow').onclick = async (e) => { const b = e.target.closest('[data-rk]'); if (!b || b.disabled) return;
+      const nome = b.dataset.rk ? 'o ranking da ' + b.textContent.replace(/^\S+ /, '').toLowerCase() : 'o ranking geral (soma das rodadas)';
+      if (await confirma('Mostrar no telão ' + nome + '? Os pontos continuam guardados.')) acao('geral', b.dataset.rk ? {rodada: b.dataset.rk, de: fase} : {de: fase}); };
+  }
   function desenharControles(n){ const el = $('nCtl'); if (!el) return; el.hidden = !(n > 1); el.textContent = '🎮 ' + n + ' controles conectados · os botões valem para todos'; }
   function aviso(t){ $('sub').textContent = t; }
   function confirma(txt){ return new Promise(ok => { $('mTxt').textContent = txt; $('modal').classList.add('on'); $('mSim').onclick = () => { $('modal').classList.remove('on'); ok(true); }; $('mNao').onclick = () => { $('modal').classList.remove('on'); ok(false); }; }); }
@@ -147,10 +161,9 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
       if ((!quizSel || feitas.includes(quizSel[0])) && S && S.proxima) quizSel = [S.proxima.id];
       if (!quizSel && o[0]) quizSel = o[0].ids;
       if (feitas.length) $('sub').textContent = (S.proxima ? 'Próxima: ' + S.proxima.nome + '. ' : 'Todas as rodadas já foram jogadas. ') + 'Os pontos de cada rodada somam no ranking geral.';
-      $('extra').innerHTML = '<div class="rodadas">' + o.map((x, i) => '<button type="button" data-i="' + i + '" aria-pressed="' + (JSON.stringify(x.ids) === JSON.stringify(quizSel)) + '">' + Q.esc(x.nome) + '</button>').join('') + '</div>' +
-        (feitas.length ? '<div class="rodadas"><button type="button" id="bGeral">🏆 Mostrar ranking geral no telão</button></div>' : '');
+      $('extra').innerHTML = '<div class="rodadas">' + o.map((x, i) => '<button type="button" data-i="' + i + '" aria-pressed="' + (JSON.stringify(x.ids) === JSON.stringify(quizSel)) + '">' + Q.esc(x.nome) + '</button>').join('') + '</div>';
+      linhaRankings(S && S.feitas, '', feitas.length > 0);
       $('extra').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { quizSel = o[+b.dataset.i].ids; desenhar(); });
-      if ($('bGeral')) $('bGeral').onclick = async () => { if (await confirma('Mostrar o ranking geral (soma das rodadas jogadas) no telão?')) acao('geral', {de: 'lobby'}); };
       const nomeSel = S && S.quizzes.find(z => quizSel && z.id === quizSel[0]);
       bm.textContent = '▶ Começar ' + (nomeSel ? nomeSel.nome : 'o jogo');
     } else if (fase === 'question' && q) {
@@ -187,17 +200,16 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
       $('titulo').textContent = 'Pódio da rodada ' + (f && f.rodada ? f.rodada : '') + ' no telão 🏆';
       $('sub').textContent = prox ? 'Quando quiser, comece a próxima rodada: ' + prox.nome + '. Os pontos vão somar no ranking geral.' : 'Todas as rodadas acabaram! Agora mostre o ranking geral (soma das rodadas).';
       if (f) $('extra').innerHTML = '<div class="top3">' + f.top.slice(0, 6).map((p, i) => '<div>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + 'º') + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
-      if (prox) {
-        $('extra').insertAdjacentHTML('beforeend', '<div class="rodadas"><button type="button" id="bGeralF">🏆 Mostrar ranking geral (soma até agora)</button></div>');
-        $('bGeralF').onclick = async () => { if (await confirma('Mostrar o ranking geral no telão? Os pontos continuam guardados e depois você começa o ' + prox.nome + '.')) acao('geral', {de: 'final'}); };
-      }
+      linhaRankings(f && f.feitas, f && f.rodada ? (((f.feitas || [])[f.rodada - 1]) || {}).id : '', !!prox);
       bm.textContent = prox ? '▶ Começar rodada ' + prox.num + ': ' + prox.nome : '🏆 Mostrar o ranking geral';
     } else if (fase === 'geral') {
       const g = S && S.geral;
-      $('fase').textContent = 'Fim do evento'; $('titulo').textContent = 'Ranking geral no telão 🏆';
+      $('fase').textContent = g && g.so ? 'Ranking da rodada' : 'Ranking geral'; $('titulo').textContent = (g && g.so ? 'Ranking da rodada ' + g.so.num : 'Ranking geral') + ' no telão 🏆';
       $('sub').textContent = g ? g.rodadas.join(' + ') + ' · ' + g.jogadores + ' jogadores. A planilha do ranking geral foi salva no notebook (pasta "resultados").' : '';
       if (g) $('extra').innerHTML = '<div class="top3">' + g.top.slice(0, 6).map((p, i) => '<div>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + 'º') + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
-      bm.textContent = '⟲ Voltar à sala de espera';
+      if (g) linhaRankings(g.feitas, g.so ? g.so.id : 'geral');
+      const px = S && S.proxima;
+      bm.textContent = px ? '⟲ Voltar à sala (depois: ' + px.nome + ')' : '⟲ Voltar à sala de espera';
     }
   }
   function respondidas(c){ cont = c; $('nResp').textContent = c.n + '/' + c.de; $('nRespTxt').textContent = 'responderam'; }

@@ -542,11 +542,13 @@ function mostrarFinal(f){
   const top = f.rank <= 6;
   const tro = f.rank === 1 ? '🏆' : f.rank === 2 ? '🥈' : f.rank === 3 ? '🥉' : top ? '🏅' : '🎉';
   $('fin').className = 'res final ' + (top ? 'ok' : 'na');
+  const so = f.geral && f.so;           // ranking de uma rodada mostrado de novo no telão
+  if (so) f = Object.assign({}, f, {geral: false, rodada: so.num, proxima: null, revendo: true});
   const g = !!f.geral, rodada = !g && f.rodada ? 'rodada ' + f.rodada : '';
   const grande = g ? (f.rank === 1 ? 'CAMPEÃO GERAL!' : top ? 'Você está entre os 6 do geral!' : 'Fim do evento!')
     : (f.rank === 1 ? 'Venceu a ' + (rodada || 'rodada') + '!' : top ? 'Top 6 da ' + (rodada || 'rodada') + '!' : 'Fim da ' + (rodada || 'rodada') + '!');
   const partes = g && f.partes ? '<div class="msg">' + f.partes.map(x => Q.esc(x.nome) + ': ' + (x.jogou ? fmt(x.score) + ' pts' : 'não jogou')).join(' + ') + '</div>' : '';
-  const rodape = g ? 'Obrigado por participar do Evento de Melhoria Contínua! 🔁'
+  const rodape = f.revendo ? 'Este é o ranking só da ' + rodada + '. Olhe o telão! 👀' : g ? 'Obrigado por participar do Evento de Melhoria Contínua! 🔁'
     : f.proxima ? 'Seus pontos estão guardados. Na próxima rodada (' + Q.esc(f.proxima.nome) + ') eles vão somar no ranking geral. Fique nesta tela! 🔁'
     : 'Agora vem o ranking geral, com a soma de todas as rodadas. Olhe o telão! 👀';
   $('fin').innerHTML = '<div class="trofeu">' + tro + '</div>' + Avatar.svg(perfil.avatar, {cls:'av acena'}) + '<div class="big">' + grande + '</div>' +

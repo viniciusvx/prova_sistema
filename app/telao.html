@@ -9,6 +9,13 @@
   --f:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+/* segundo telão (espelho): só mostra, não comanda o jogo */
+.espelho #bProx,.espelho #bPular,.espelho #bMenu,.espelho #bGeral,.espelho #bRods,.espelho #bCsv{display:none!important}
+#bRods{display:contents}
+.ctrl .b,.ctrl .info,.ctrl .net{white-space:nowrap}
+/* com os botões de ranking à mostra, esconde o texto de conectados para caber numa linha */
+.ctrl.rk .info,.ctrl.rk .net{display:none!important}
+#bRods .b:disabled{opacity:.35}#bRods .b.on,#bGeral.on{outline:2px solid #F26522}
 html,body{margin:0;height:100%;background:var(--preto);color:var(--txt);font-family:var(--f);overflow:hidden}
 body{background:radial-gradient(ellipse at 85% -10%,rgba(242,101,34,.28),transparent 55%),radial-gradient(ellipse at -10% 110%,rgba(215,38,30,.22),transparent 50%),var(--preto)}
 .faixa{position:fixed;left:0;right:0;top:0;height:8px;background:linear-gradient(90deg,var(--laranja),var(--vermelho));z-index:5}
@@ -256,7 +263,7 @@ canvas#confete{position:fixed;inset:0;pointer-events:none;z-index:30}
 
 <div class="ctrl">
   <div class="g"><button class="b" id="bMenu" title="Voltar à tela de entrada">⟲ Início</button><button class="b" id="bFull" title="Tela cheia (F)">⛶ Tela cheia</button><button class="b" id="bSom" title="Som (M)">🔊 Som</button><span class="info" id="info"></span><span class="net" id="net" hidden>📶 rede local</span></div>
-  <div class="g"><button class="b" id="bGeral" hidden>🏆 Ranking geral</button><button class="b" id="bCsv" hidden>⬇ Resultados (Excel)</button><button class="b" id="bPular" hidden>Encerrar tempo</button><button class="b pri" id="bProx">Começar ▶ <small>espaço</small></button></div>
+  <div class="g"><span id="bRods"></span><button class="b" id="bGeral" hidden>🏆 Ranking geral</button><button class="b" id="bCsv" hidden>⬇ Resultados (Excel)</button><button class="b" id="bPular" hidden>Encerrar tempo</button><button class="b pri" id="bProx">Começar ▶ <small>espaço</small></button></div>
 </div>
 <canvas id="confete"></canvas>
 <div class="offline" id="offline">Servidor desconectado · tentando reconectar…</div>
@@ -269,6 +276,8 @@ canvas#confete{position:fixed;inset:0;pointer-events:none;z-index:30}
 (function(){
 const $ = (id) => document.getElementById(id);
 const chave = new URLSearchParams(location.search).get('chave') || '';
+const ESPELHO = new URLSearchParams(location.search).has('espelho');
+if (ESPELHO) document.documentElement.classList.add('espelho');
 let S = null, fase = 'lobby', quizSel = null, q = null, urlAtual = null, ultimoRanking = null;
 const avCache = new Map();
 const av = (a, cls) => { const k = JSON.stringify(a) + (cls||''); if (!avCache.has(k)) avCache.set(k, Avatar.svg(a, {cls: cls || 'av'})); return avCache.get(k); };
@@ -320,7 +329,9 @@ function conectar(){
   es = new EventSource('/events?role=host' + (chave ? '&chave=' + chave : ''));
   es.onopen = () => $('offline').classList.remove('on');
   es.onerror = () => $('offline').classList.add('on');
-  es.addEventListener('negado', () => { $('negado').classList.add('on'); es.close(); });
+  es.addEventListener('negado', () => {
+    if (ESPELHO) { try { localStorage.removeItem('quizKaizen.telao2'); } catch (e) {} $('negado').firstElementChild.innerHTML = 'Senha incorreta.<br><br><a href="/telao2" target="_top" style="color:#F26522">Tentar de novo</a>'; }
+    $('negado').classList.add('on'); es.close(); });
   es.addEventListener('state', e => estado(JSON.parse(e.data)));
   es.addEventListener('players', e => { const d = JSON.parse(e.data); if (S) Object.assign(S, d); desenharJogadores(); });
   es.addEventListener('question', e => mostrarPergunta(JSON.parse(e.data)));
@@ -529,11 +540,12 @@ function mostrarFinal(f, sem){
   if (!f) return;
   const geral = !!f.geral;
   fase = geral ? 'geral' : 'final'; Som.parar(); tela('tFinal'); botoes();
-  $('fH1').innerHTML = geral ? 'Ranking <span>geral!</span>' : 'Pódio da <span>rodada' + (f.rodada ? ' ' + f.rodada : '') + '</span>';
+  const so = geral && f.so;
+  $('fH1').innerHTML = so ? 'Ranking da <span>rodada ' + f.so.num + '</span>' : geral ? 'Ranking <span>geral!</span>' : 'Pódio da <span>rodada' + (f.rodada ? ' ' + f.rodada : '') + '</span>';
   $('fSub').textContent = (geral ? f.rodadas.join(' + ') + ' · ' : (S && S.quizNome ? S.quizNome + ' · ' : '')) + f.jogadores + ' jogadores · média ' + f.media.toLocaleString('pt-BR', {maximumFractionDigits:1}) + ' de ' + f.nPerg + ' acertos · ' + f.gabaritaram + ' gabaritaram';
   const ordemVisual = [1, 0, 2];
   $('pod').innerHTML = ordemVisual.map(i => { const p = f.top[i]; if (!p) return '<div class="pd pd-' + (i+1) + '"></div>';
-    return '<div class="pd pd-' + (i+1) + '" id="pd' + i + '"><div class="info2">' + Avatar.svg(p.avatar, {cls: 'av acena'}) + '</div><div class="info2 nm">' + Q.esc(p.nome) + '</div><div class="info2 mt">' + (geral && p.partes ? p.partes.map(x => Q.esc(x.nome) + ' ' + x.score.toLocaleString('pt-BR')).join(' + ') : 'Matrícula ' + Q.esc(p.mat) + ' · ' + p.acertos + ' acertos') + '</div><div class="info2 sc">' + p.score.toLocaleString('pt-BR') + ' pts</div><div class="bloco">' + (i+1) + '</div></div>'; }).join('');
+    return '<div class="pd pd-' + (i+1) + '" id="pd' + i + '"><div class="info2">' + Avatar.svg(p.avatar, {cls: 'av acena'}) + '</div><div class="info2 nm">' + Q.esc(p.nome) + '</div><div class="info2 mt">' + (geral && !so && p.partes ? p.partes.map(x => Q.esc(x.nome) + ' ' + x.score.toLocaleString('pt-BR')).join(' + ') : 'Matrícula ' + Q.esc(p.mat) + ' · ' + p.acertos + ' acertos') + '</div><div class="info2 sc">' + p.score.toLocaleString('pt-BR') + ' pts</div><div class="bloco">' + (i+1) + '</div></div>'; }).join('');
   $('resto').className = 'resto';
   $('resto').innerHTML = f.top.slice(3).map((p, k) => '<div class="r"><b>' + (k+4) + 'º</b>' + av(p.avatar) + Q.esc(p.nome) + ' <span class="info">' + p.score.toLocaleString('pt-BR') + '</span></div>').join('');
   const passo = sem ? 0 : 1400;
@@ -563,12 +575,21 @@ function botoes(){
   $('bMenu').textContent = fase === 'lobby' ? '🧹 Limpar jogadores' : '⟲ Início';
   $('bMenu').hidden = fase === 'lobby' && !(S && S.total);
   // ranking geral (soma das rodadas já jogadas) a qualquer momento entre as rodadas
-  $('bGeral').hidden = !((fase === 'final' && prox) || (fase === 'lobby' && S && S.rodadasFeitas && S.rodadasFeitas.length));
+  // rankings de cada rodada e o geral, a qualquer momento entre as rodadas
+  const feitas = (fase === 'final' && S && S.final && S.final.feitas) || (fase === 'geral' && S && S.geral && S.geral.feitas) || (S && S.feitas) || [];
+  const entre = (fase === 'lobby' || fase === 'final' || fase === 'geral') && feitas.length > 0;
+  const vendo = fase === 'geral' && S && S.geral ? (S.geral.so ? S.geral.so.id : 'geral') : '';
+  $('bGeral').hidden = !entre; $('bGeral').textContent = '🏆 Geral'; $('bGeral').classList.toggle('on', vendo === 'geral');
+  document.querySelector('.ctrl').classList.toggle('rk', entre && !ESPELHO);
+  $('bRods').innerHTML = entre ? ((S && S.quizzes) || []).map((z, i) => { const ok = feitas.some(r => r.id === z.id);
+    return '<button class="b' + (vendo === z.id ? ' on' : '') + '" data-rod="' + Q.esc(z.id) + '"' + (ok ? '' : ' disabled title="Ainda não jogada"') + '>🏅 Rodada ' + (i + 1) + '</button>'; }).join('') : '';
   if (fase === 'question') bp.disabled = true;
   if (fase === 'ranking' && ultimoRanking && ultimoRanking.ultima) bp.innerHTML = 'Ver pódio final 🏆 <small>espaço</small>';
 }
+$('bRods').onclick = (e) => { const b = e.target.closest('[data-rod]'); if (b && !b.disabled && confirm('Mostrar o ranking desta rodada? Os pontos continuam guardados.')) acao('geral', {rodada: b.dataset.rod}); };
 $('bGeral').onclick = () => { if (confirm('Mostrar o ranking geral (soma das rodadas já jogadas)? Os pontos continuam guardados.')) acao('geral', {de: fase}); };
 function proximo(){
+  if (ESPELHO) return; // o segundo telão não comanda o jogo
   if (fase === 'lobby') { if (!S || !S.online) { if (!confirm('Ninguém conectado ainda. Começar mesmo assim?')) return; } acao('start', {quizzes: quizSel}); }
   else if (fase === 'reveal') acao('next');
   else if (fase === 'ranking') { if (ultimoRanking && ultimoRanking.ultima) acao('final'); else acao('next'); }
@@ -597,7 +618,7 @@ window.addEventListener('resize', () => { if (fase === 'ranking' && ultimoRankin
    entra NA MESMA partida: o telão repassa as mensagens para o servidor local.
    Sem internet, nada muda: o jogo continua pela rede local. */
 (function ponteOnline(){
-  if (window.Demo) return; // versões de teste já têm a sua própria conexão
+  if (window.Demo || ESPELHO) return; // versões de teste já têm a sua própria conexão; o segundo telão só espelha
   const ID = 'lhg-quiz-kaizen-telao-2026', URL_ON = 'https://quiz-kaizen.vercel.app';
   const EVENTOS = ['state', 'question', 'reveal', 'ranking', 'final', 'geral', 'controles', 'kicked', 'players', 'answered', 'negado'];
   const LIVRES = /^\/(time|api\/(join|avatar|answer|me))(\?|$)/;

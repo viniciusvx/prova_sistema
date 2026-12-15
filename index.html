@@ -25,6 +25,10 @@ iframe.palco169{position:fixed;left:0;top:0;width:1600px;height:900px;border:0;d
 #sim{position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:15;display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.7);padding:5px 8px;border-radius:10px;font-size:12px;color:var(--t2);opacity:.35;transition:opacity .2s}
 #sim:hover,#sim:focus-within{opacity:1}
 #sim button{font:inherit;font-weight:800;border:0;border-radius:7px;padding:4px 8px;background:var(--p3);color:#fff;cursor:pointer}
+#senha2{position:fixed;inset:0;display:grid;place-content:center;gap:12px;text-align:center;background:#111;color:#fff;font:18px system-ui;padding:20px}
+#senha2 b{font-size:26px}#senha2 span{opacity:.75}
+#senha2 input{font-size:26px;padding:10px;border-radius:12px;border:0;text-align:center}
+#senha2 button{font-size:20px;padding:12px;border:0;border-radius:12px;background:#F26522;color:#fff;font-weight:700}
 </style>
 </head>
 <body>
@@ -48,7 +52,7 @@ iframe.palco169{position:fixed;left:0;top:0;width:1600px;height:900px;border:0;d
   const ID = 'lhg-quiz-kaizen-telao-2026';
   const $ = (id) => document.getElementById(id);
   const vista = location.pathname.replace(/^\/|\/$|\.html$/g, '');
-  const VISTAS = { telao: '/app/telao.html', controle: '/app/controle.html', jogar: '/app/celular.html' };
+  const VISTAS = { telao: '/app/telao.html', telao2: '/app/telao.html', controle: '/app/controle.html', jogar: '/app/celular.html' };
   const aviso = (t) => { $('aviso').textContent = t; $('aviso').hidden = !t; };
   const parseBlocos = (txt, cb) => { for (const b of txt.split('\n\n')) { const ev = (b.match(/^event: (.*)$/m) || [])[1], d = (b.match(/^data: (.*)$/m) || [])[1]; if (ev) cb(ev, d); } };
   const abrir = (arq) => { const f = document.createElement('iframe'); f.className = 'cheio'; f.title = arq; f.src = arq; document.body.appendChild(f); };
@@ -112,7 +116,8 @@ const LIVRES = /^\/(time|api\/(join|avatar|answer|me))(\?|$)/;
             if (subs.has(m.sid)) return;
             if (/role=host/.test(String(m.url)) && !chaveOk(String(m.url))) { manda({ t: 'ev', sid: m.sid, chunk: 'event: negado\ndata: {}\n\n' }); return; }
             const req = Demo.mkReq('GET', String(m.url || '/'));
-            const res = { socket: req.socket, writeHead() { return res; }, write(c) { const x = enxuga(c); if (x) manda({ t: 'ev', sid: m.sid, chunk: x }); return true; }, end(c) { if (c) res.write(c); } };
+            const completo = /role=host/.test(String(m.url)); // controle e segundo telão (já conferidos pela senha) veem os avatares
+            const res = { socket: req.socket, writeHead() { return res; }, write(c) { const x = completo ? (c.charAt(0) === ':' || c.startsWith('retry') ? null : c) : enxuga(c); if (x) manda({ t: 'ev', sid: m.sid, chunk: x }); return true; }, end(c) { if (c) res.write(c); } };
             subs.set(m.sid, req); Demo.handle(req, res);
           } else if (m.t === 'unsub') { const r = subs.get(m.sid); if (r) { r._emit('close'); subs.delete(m.sid); } }
         });
@@ -160,7 +165,14 @@ const LIVRES = /^\/(time|api\/(join|avatar|answer|me))(\?|$)/;
       addEventListener(e, f) { (this.L[e] = this.L[e] || []).push(f); }
       close() { if (this.readyState === 2) return; this.readyState = 2; streams.delete(this.sid); if (pronto) manda({ t: 'unsub', sid: this.sid }); }
     }
-    window.Demo = { fetch: rfetch, ES: RES, qr: () => '', csv() {} };
+    const qr = (texto) => { // QR do segundo telão
+      if (!self.qrcode) return '';
+      const q = self.qrcode(0, 'M'); q.addData(texto); q.make();
+      const n = q.getModuleCount(), m = 2; let d = '';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + (c + m) + ' ' + (r + m) + 'h1v1h-1z';
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (n + 2 * m) + ' ' + (n + 2 * m) + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#111"/></svg>';
+    };
+    window.Demo = { fetch: rfetch, ES: RES, qr, csv() {} };
     let tentativas = 0;
     function conectar() {
       if (!window.Peer) { aviso('Sem internet: esta versão online precisa de conexão.'); return; }
@@ -182,7 +194,20 @@ const LIVRES = /^\/(time|api\/(join|avatar|answer|me))(\?|$)/;
     }
     conectar();
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !pronto) conectar(); });
-    abrir(VISTAS[vista] + location.search);
+    if (vista !== 'telao2') abrir(VISTAS[vista] + location.search);
+    else { // SEGUNDO TELÃO: só espelha o telão principal (pede a senha do controle)
+      window.__urlJogo = location.origin + '/jogar';
+      const LS = 'quizKaizen.telao2';
+      const abre = (k) => abrirTelao(VISTAS.telao2 + '?espelho=1&chave=' + encodeURIComponent(k));
+      let k = ''; try { k = localStorage.getItem(LS) || ''; } catch (e) {}
+      if (k) abre(k);
+      else {
+        const f = document.createElement('form'); f.id = 'senha2';
+        f.innerHTML = '<b>Segundo telão</b><span>Mostra a mesma tela do telão principal.<br>Digite a senha do controle:</span><input id="pin2" inputmode="numeric" autocomplete="off" autofocus><button>Abrir</button>';
+        f.onsubmit = (e) => { e.preventDefault(); const v = $('pin2').value.trim(); if (!v) return; try { localStorage.setItem(LS, v); } catch (x) {} f.remove(); abre(v); };
+        document.body.appendChild(f);
+      }
+    }
   }
 }
 </script>
