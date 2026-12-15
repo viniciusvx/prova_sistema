@@ -54,6 +54,17 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
   main,.acoes{width:100%;max-width:520px;margin-left:auto;margin-right:auto}
   main{padding-top:24px}
 }
+.imgs{position:fixed;inset:0;z-index:8;background:#0b0b0b;overflow:auto;padding:14px 14px 40px}
+.imgsTop{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-14px;background:#0b0b0b;padding:8px 0;z-index:1}.imgsTop b{font-size:20px}.imgsTop .btn{width:auto;padding:10px 16px}
+.imgsDica{opacity:.7;font-size:14px;margin:4px 0 14px}
+/* modo telão (?rankings): as três imagens lado a lado na tela; toque numa para ver só ela grande */
+.modoRk .imgs{padding:10px 18px}.modoRk .imgsDica{display:none}
+.modoRk #imgsLista{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;align-items:start}
+.modoRk .imgsItem img{max-height:calc(100vh - 80px);width:auto;max-width:100%;margin:0 auto;cursor:zoom-in}
+.modoRk .imgsItem .linha{display:none}.modoRk #imgsLista>.linha{display:none}
+.modoRk #imgsLista.so{grid-template-columns:1fr}.modoRk #imgsLista.so .imgsItem:not(.on){display:none}.modoRk #imgsLista.so img{cursor:zoom-out}
+.imgsItem{margin-bottom:22px}.imgsItem img{width:100%;border-radius:14px;display:block;margin-bottom:8px}
+.imgsItem .linha .btn{font-size:15px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:flex-end;z-index:9}
 .modal.on{display:flex}
 .modal div{background:var(--p2);width:100%;max-width:520px;margin:0 auto;border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:12px}
@@ -93,8 +104,9 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
 </main>
 <div class="acoes" id="acoes">
   <button class="btn" id="bMain" type="button" disabled>…</button>
-  <div class="linha"><button class="btn sec" id="bInicio" type="button">⟲ Início</button><button class="btn perigo" id="bLimpar" type="button">🧹 Limpar jogadores</button></div>
+  <div class="linha"><button class="btn sec" id="bImgs" type="button">📸 Imagens dos rankings</button><button class="btn sec" id="bInicio" type="button">⟲ Início</button><button class="btn perigo" id="bLimpar" type="button">🧹 Limpar jogadores</button></div>
 </div>
+<div class="imgs" id="imgs" hidden><div class="imgsTop"><b>Rankings (até o 6º)</b><span><button class="btn sec" id="imgsAtual" type="button">🔄 Atualizar</button> <button class="btn sec" id="imgsFechar" type="button">✕ Fechar</button></span></div><p class="imgsDica">Toque e segure numa imagem para salvar, ou use os botões. Isto só lê os resultados: não muda nada no jogo.</p><div id="imgsLista"></div></div>
 <div class="modal" id="modal"><div><p id="mTxt"></p><button class="btn" id="mSim" type="button">Sim</button><button class="btn sec" id="mNao" type="button">Cancelar</button></div></div>
 
 <script>window.Demo=parent.Demo;window.fetch=(u,o)=>Demo.fetch(u,o);window.EventSource=function(u){const e=new Demo.ES(u);(window.__es=window.__es||[]).push(e);return e};addEventListener("pagehide",()=>(window.__es||[]).forEach(e=>e.close()));window.__urlJogo=parent.__urlJogo;window.__ctlUrl=parent.__ctlUrl;window.__semSenha=!!parent.__semSenha;window.confirm=()=>true;window.alert=m=>console.log(m);window.__qr=u=>"data:image/svg+xml,"+encodeURIComponent(Demo.qr(u));window.__csv=()=>Demo.csv();</script>
@@ -138,6 +150,91 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
   }
   function desenharControles(n){ const el = $('nCtl'); if (!el) return; el.hidden = !(n > 1); el.textContent = '🎮 ' + n + ' controles conectados · os botões valem para todos'; }
   function aviso(t){ $('sub').textContent = t; }
+  /* ---------- 📸 imagens dos rankings (Rodada 1 / Rodada 2 / Geral, até o 6º) ----------
+     Pede ao telão a planilha do ranking geral (só leitura) e desenha as imagens aqui no celular. */
+  function lerCSV(t){
+    const linhas = []; let cel = '', lin = [], q = false;
+    t = t.replace(/^\ufeff/, '');
+    for (let i = 0; i < t.length; i++) { const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { cel += '"'; i++; } else q = false; } else cel += c; }
+      else if (c === '"') q = true; else if (c === ';') { lin.push(cel); cel = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; lin.push(cel); linhas.push(lin); lin = []; cel = ''; }
+      else cel += c; }
+    if (cel || lin.length) { lin.push(cel); linhas.push(lin); }
+    return linhas.filter(l => l.some(x => x.trim()));
+  }
+  const nInt = (v) => { v = String(v || '').trim().replace(/\./g, ''); return /^-?\d+$/.test(v) ? +v : null; };
+  function montarListas(t){
+    const rows = lerCSV(t), cab = rows[0] || [], dados = rows.slice(1).filter(r => (r[1] || '').trim());
+    const quizzes = cab.filter(c => / · pontos$/.test(c)).map(c => c.replace(/ · pontos$/, ''));
+    const iT = cab.findIndex(c => /^TOTAL de pontos/.test(c)), iA = cab.findIndex(c => /^Total de acertos/.test(c));
+    const out = quizzes.map((q, k) => { const ip = cab.indexOf(q + ' · pontos'), ia = cab.indexOf(q + ' · acertos');
+      const js = dados.filter(r => nInt(r[ip]) !== null).map(r => ({n: r[1], m: r[2], p: nInt(r[ip]), a: nInt(r[ia]) || 0})).sort((x, y) => y.p - x.p || y.a - x.a);
+      return {t: 'Rodada ' + (k + 1), sub: q, js}; });
+    if (iT >= 0) out.push({t: 'Geral', sub: quizzes.join(' + '), js: dados.map(r => ({n: r[1], m: r[2], p: nInt(r[iT]) || 0, a: nInt(r[iA]) || 0}))});
+    return out;
+  }
+  function desenharImg(L){
+    const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    const F = (w, s) => w + ' ' + s + 'px Inter, "Segoe UI", Roboto, Arial, sans-serif';
+    let g = x.createRadialGradient(W / 2, -130, 50, W / 2, -130, 1300); g.addColorStop(0, '#5a240b'); g.addColorStop(.45, '#1a0d06'); g.addColorStop(1, '#0b0b0b');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, '#F26522'); g.addColorStop(1, '#D7261E'); x.fillStyle = g; x.fillRect(0, 0, W, 10);
+    x.textBaseline = 'alphabetic'; x.fillStyle = '#F26522'; x.font = F(800, 24);
+    const ev = '1º EVENTO DE MELHORIA CONTÍNUA · LHG MINING'; let px = 70; for (const ch of ev) { x.fillText(ch, px, 96); px += x.measureText(ch).width + 4; }
+    const a = L.t === 'Geral' ? 'Ranking ' : 'Ranking da ', b = L.t === 'Geral' ? 'geral' : L.t.toLowerCase();
+    x.font = F(900, 96); x.fillStyle = '#fff'; x.fillText(a, 70, 205); const wa = x.measureText(a).width; x.fillStyle = '#F26522'; x.fillText(b, 70 + wa, 205);
+    x.font = F(400, 28); x.fillStyle = 'rgba(255,255,255,.7)'; x.fillText(L.sub + ' · ' + L.js.length + ' participantes', 70, 250);
+    const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+    const MED = ['🥇', '🥈', '🥉', '4º', '5º', '6º'], fmtp = (n) => n.toLocaleString('pt-BR');
+    L.js.slice(0, 6).forEach((j, i) => {
+      const Y = 296 + i * 150, X = 70, w = W - 140, h = 130;
+      rr(X, Y, w, h, 26);
+      if (i === 0) { const gg = x.createLinearGradient(X, 0, X + w, 0); gg.addColorStop(0, 'rgba(242,101,34,.25)'); gg.addColorStop(1, 'rgba(255,255,255,.06)'); x.fillStyle = gg; } else x.fillStyle = 'rgba(255,255,255,.06)';
+      x.fill(); x.lineWidth = 2; x.strokeStyle = i === 0 ? '#F26522' : 'rgba(255,255,255,.09)'; x.stroke();
+      x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = F(900, i < 3 ? 64 : 58); x.fillText(MED[i], X + 80, Y + 88);
+      x.textAlign = 'right'; x.font = F(900, 50); x.fillStyle = '#F26522'; const pts = fmtp(j.p) + ' pts'; x.fillText(pts, X + w - 32, Y + 66);
+      const wp = x.measureText(pts).width;
+      x.font = F(400, 24); x.fillStyle = 'rgba(255,255,255,.65)'; x.fillText(j.a + ' acerto' + (j.a === 1 ? '' : 's'), X + w - 32, Y + 104);
+      x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = F(800, 44);
+      let nome = j.n; const maxW = w - 200 - wp - 40; while (x.measureText(nome).width > maxW && nome.length > 3) nome = nome.slice(0, -2).trimEnd() + '…';
+      x.fillText(nome, X + 152, Y + 62);
+      x.font = F(400, 25); x.fillStyle = 'rgba(255,255,255,.65)'; x.fillText('Matrícula ' + j.m, X + 152, Y + 102);
+    });
+    x.textAlign = 'left'; x.font = F(400, 24); x.fillStyle = 'rgba(255,255,255,.6)'; x.fillText('Quiz Kaizen · PDCA', 70, H - 50);
+    x.textAlign = 'right'; x.fillText('Top 6', W - 70, H - 50);
+    return c;
+  }
+  async function imagensRankings(){
+    const box = $('imgsLista'); $('imgs').hidden = false; box.innerHTML = '<p class="imgsDica">Pedindo os resultados ao telão…</p>';
+    let t = '';
+    try { const r = await fetch('/resultados.csv?geral=1&chave=' + encodeURIComponent(chave)); if (!r.ok) throw 0; t = await r.text(); }
+    catch (e) { box.innerHTML = '<p class="imgsDica">Não consegui falar com o telão. Confira a conexão e tente de novo.</p>'; return; }
+    const listas = montarListas(t);
+    if (!listas.length || !listas.some(l => l.js.length)) { box.innerHTML = '<p class="imgsDica">Ainda não há rodada terminada para montar o ranking.</p>'; return; }
+    box.innerHTML = '';
+    listas.forEach(L => {
+      const cv = desenharImg(L), url = cv.toDataURL('image/png'), nome = 'Ranking ' + L.t + '.png';
+      const d = document.createElement('div'); d.className = 'imgsItem';
+      d.innerHTML = '<img alt="Ranking ' + Q.esc(L.t) + '"><div class="linha"><a class="btn sec" download>⬇ Baixar</a><button class="btn sec" type="button">📤 Compartilhar</button></div>';
+      d.querySelector('img').src = url; const aa = d.querySelector('a'); aa.href = url; aa.download = nome;
+      d.querySelector('button').onclick = () => cv.toBlob(async (b) => {
+        const f = new File([b], nome, {type: 'image/png'});
+        try { if (navigator.canShare && navigator.canShare({files: [f]})) await navigator.share({files: [f], title: 'Ranking ' + L.t}); else aa.click(); } catch (e) {}
+      });
+      box.appendChild(d);
+    });
+    const csvUrl = URL.createObjectURL(new Blob([t], {type: 'text/csv'}));
+    box.insertAdjacentHTML('beforeend', '<div class="linha"><a class="btn sec" download="RANKING-GERAL.csv" href="' + csvUrl + '">⬇ Planilha completa (todos os jogadores)</a></div>');
+  }
+  $('bImgs').onclick = imagensRankings;
+  $('imgsAtual').onclick = imagensRankings;
+  $('imgsLista').addEventListener('click', (e) => { const im = e.target.closest('img'); if (!im || !document.documentElement.classList.contains('modoRk')) return;
+    const box = $('imgsLista'), it = im.closest('.imgsItem'); const ja = box.classList.contains('so') && it.classList.contains('on');
+    box.querySelectorAll('.imgsItem').forEach(x => x.classList.remove('on')); box.classList.toggle('so', !ja); if (!ja) it.classList.add('on'); });
+  const MODO_RK = new URLSearchParams(location.search).has('rankings');
+  $('imgsFechar').onclick = () => { $('imgs').hidden = true; };
+
   function confirma(txt){ return new Promise(ok => { $('mTxt').textContent = txt; $('modal').classList.add('on'); $('mSim').onclick = () => { $('modal').classList.remove('on'); ok(true); }; $('mNao').onclick = () => { $('modal').classList.remove('on'); ok(false); }; }); }
 
   function opcoes(){
@@ -235,7 +332,7 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
     es.onopen = () => $('dot').classList.remove('off');
     es.onerror = () => $('dot').classList.add('off');
     es.addEventListener('negado', () => { es.close(); try { localStorage.removeItem(LSC); } catch (e) {} chave = ''; pedirSenha('Senha incorreta. Tente de novo.'); });
-    es.addEventListener('state', () => { try { if (chave) localStorage.setItem(LSC, chave); } catch (e) {} }, { once: true });
+    es.addEventListener('state', () => { try { if (chave) localStorage.setItem(LSC, chave); } catch (e) {} if (MODO_RK) { document.documentElement.classList.add('modoRk'); imagensRankings(); } }, { once: true });
     es.addEventListener('controles', e => desenharControles(JSON.parse(e.data).n));
     es.addEventListener('state', e => { S = JSON.parse(e.data); desenharControles(S.controles); fase = S.phase; if (S.q) { q = S.q; respondidas(S.respondidas || {n: 0, de: 0}); } rev = S.reveal || rev; rk = S.ranking || rk; desenhar(); });
     es.addEventListener('players', e => { const d = JSON.parse(e.data); if (S) Object.assign(S, d); $('nOn').textContent = d.online; });
