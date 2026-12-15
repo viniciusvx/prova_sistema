@@ -187,6 +187,10 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}
       $('titulo').textContent = 'Pódio da rodada ' + (f && f.rodada ? f.rodada : '') + ' no telão 🏆';
       $('sub').textContent = prox ? 'Quando quiser, comece a próxima rodada: ' + prox.nome + '. Os pontos vão somar no ranking geral.' : 'Todas as rodadas acabaram! Agora mostre o ranking geral (soma das rodadas).';
       if (f) $('extra').innerHTML = '<div class="top3">' + f.top.slice(0, 6).map((p, i) => '<div>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + 'º') + Avatar.svg(p.avatar) + Q.esc(p.nome) + '<em>' + fmt(p.score) + '</em></div>').join('') + '</div>';
+      if (prox) {
+        $('extra').insertAdjacentHTML('beforeend', '<div class="rodadas"><button type="button" id="bGeralF">🏆 Mostrar ranking geral (soma até agora)</button></div>');
+        $('bGeralF').onclick = async () => { if (await confirma('Mostrar o ranking geral no telão? Os pontos continuam guardados e depois você começa o ' + prox.nome + '.')) acao('geral', {de: 'final'}); };
+      }
       bm.textContent = prox ? '▶ Começar rodada ' + prox.num + ': ' + prox.nome : '🏆 Mostrar o ranking geral';
     } else if (fase === 'geral') {
       const g = S && S.geral;

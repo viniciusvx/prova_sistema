@@ -256,7 +256,7 @@ canvas#confete{position:fixed;inset:0;pointer-events:none;z-index:30}
 
 <div class="ctrl">
   <div class="g"><button class="b" id="bMenu" title="Voltar à tela de entrada">⟲ Início</button><button class="b" id="bFull" title="Tela cheia (F)">⛶ Tela cheia</button><button class="b" id="bSom" title="Som (M)">🔊 Som</button><span class="info" id="info"></span><span class="net" id="net" hidden>📶 rede local</span></div>
-  <div class="g"><button class="b" id="bCsv" hidden>⬇ Resultados (Excel)</button><button class="b" id="bPular" hidden>Encerrar tempo</button><button class="b pri" id="bProx">Começar ▶ <small>espaço</small></button></div>
+  <div class="g"><button class="b" id="bGeral" hidden>🏆 Ranking geral</button><button class="b" id="bCsv" hidden>⬇ Resultados (Excel)</button><button class="b" id="bPular" hidden>Encerrar tempo</button><button class="b pri" id="bProx">Começar ▶ <small>espaço</small></button></div>
 </div>
 <canvas id="confete"></canvas>
 <div class="offline" id="offline">Servidor desconectado · tentando reconectar…</div>
@@ -562,9 +562,12 @@ function botoes(){
   bp.innerHTML = txt + ' <small>espaço</small>';
   $('bMenu').textContent = fase === 'lobby' ? '🧹 Limpar jogadores' : '⟲ Início';
   $('bMenu').hidden = fase === 'lobby' && !(S && S.total);
+  // ranking geral (soma das rodadas já jogadas) a qualquer momento entre as rodadas
+  $('bGeral').hidden = !((fase === 'final' && prox) || (fase === 'lobby' && S && S.rodadasFeitas && S.rodadasFeitas.length));
   if (fase === 'question') bp.disabled = true;
   if (fase === 'ranking' && ultimoRanking && ultimoRanking.ultima) bp.innerHTML = 'Ver pódio final 🏆 <small>espaço</small>';
 }
+$('bGeral').onclick = () => { if (confirm('Mostrar o ranking geral (soma das rodadas já jogadas)? Os pontos continuam guardados.')) acao('geral', {de: fase}); };
 function proximo(){
   if (fase === 'lobby') { if (!S || !S.online) { if (!confirm('Ninguém conectado ainda. Começar mesmo assim?')) return; } acao('start', {quizzes: quizSel}); }
   else if (fase === 'reveal') acao('next');
